@@ -1115,7 +1115,7 @@ Leo_utf8_ok:
     jnz Leo_ret
     cmp dword ptr [rbx + R_CUR_METHOD], 8
     jne Leo_no_inflate
-    mov rdi, rbx
+    lea rdi, [rbx + R_INF]
     mov esi, 2
     call win_asmgz_inflate_init_format
     test eax, eax
@@ -1270,7 +1270,7 @@ Ler_df_have_in:
     mov eax, dword ptr [rbx + R_IN_POS]
     lea rax, [rbx + rax + R_INBUF]
     mov qword ptr [rsp + 32], rax
-    mov rdi, rbx
+    lea rdi, [rbx + R_INF]
     lea rsi, [rsp + 32]
     lea rdx, [rsp + 40]
     lea rcx, [rsp + 48]

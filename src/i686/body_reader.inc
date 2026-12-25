@@ -1501,7 +1501,8 @@ DEF asmzip_entry_open
     cmp dword ptr [ebx + R_CUR_METHOD], 8
     jne .Leo_no_inflate
     push 2
-    push ebx
+    lea eax, [ebx + R_INF]
+    push eax
     XCALL asmgz_inflate_init_format
     add esp, 8
     test eax, eax
@@ -1711,7 +1712,8 @@ DEF asmzip_entry_read
     push eax
     lea eax, [ebp - 16 - ER_NEXTIN]
     push eax
-    push ebx
+    lea eax, [ebx + R_INF]
+    push eax
     XCALL asmgz_inflate
     add esp, 20
     mov dword ptr [ebp - 16 - ER_STATUS], eax
