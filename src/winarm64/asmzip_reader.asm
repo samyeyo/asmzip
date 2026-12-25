@@ -641,7 +641,8 @@ Lrp_dir_store
         LDR32 w9, x19, R_CUR_EXT_ATTR
         lsr w9, w9, #16
         and w9, w9, #0xF000
-        cmp w9, #0xA000
+        MOV64 x10, 0xA000
+        cmp x9, x10
         cset w9, eq
         strb w9, [x21, #INFO_ISSYM]
         strb wzr, [x21, #(INFO_ISSYM + 1)]
@@ -1106,7 +1107,8 @@ Leo_utf8_ok
         LDR32 w9, x19, R_CUR_EXT_ATTR
         lsr w9, w9, #16
         and w9, w9, #0xF000
-        cmp w9, #0xA000
+        MOV64 x10, 0xA000
+        cmp x9, x10
         beq Leo_symlink
 ;   # overlap check
         LDR64 x2, x19, R_CUR_LOCAL_OFFSET

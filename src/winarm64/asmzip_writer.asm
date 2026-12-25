@@ -234,7 +234,8 @@ asmzip_entry_begin
         cbnz w9, Leb_state
         cbz x20, Leb_arg
         cbz x21, Leb_arg
-        cmp x21, #4096
+        MOV64 x10, 4096
+        cmp x21, x10
         bhi Leb_arg
         mov x0, x20
         mov x1, x21
@@ -324,7 +325,8 @@ Leb_attr_set
 Leb_attr_check
         lsr w10, w9, #16
         and w10, w10, #0xF000
-        cmp w10, #0xA000
+        MOV64 x9, 0xA000
+        cmp x10, x9
         beq Leb_symlink
 Leb_attr_ok
 ;   # zip64 decision
