@@ -4,7 +4,8 @@
 @echo off
 setlocal EnableExtensions
 set "TESTS_DIR=%~dp0"
-cd /d "%TESTS_DIR%.."
+for %%I in ("%TESTS_DIR%..") do set "ROOT=%%~fI"
+cd /d "%ROOT%"
 
 set "TARGET_ARG=%TARGET%"
 set "TOOLCHAIN_ARG=%TOOLCHAIN%"

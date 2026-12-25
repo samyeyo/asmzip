@@ -37,7 +37,7 @@ move /y "%DL_DEST%.tmp" "%DL_DEST%" >nul
 exit /b 0
 
 :prepare
-for %%I in ("%~dp0..") do set "ROOT=%%~fI"
+if not defined ROOT for %%I in ("%~dp0..") do set "ROOT=%%~fI"
 if not defined TARGET_ARG (
     set "TARGET_ARG=win64"
     if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" set "TARGET_ARG=winarm64"
