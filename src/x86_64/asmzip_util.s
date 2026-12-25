@@ -1,0 +1,214 @@
+# asmzip
+# Copyright (c) 2027 Tine Samir
+# MIT License
+
+.intel_syntax noprefix
+
+.text
+
+.globl asmzip_utf8_valid
+.hidden asmzip_utf8_valid
+# -----| return 1 for valid UTF-8 and 0 otherwise
+.type asmzip_utf8_valid, @function
+asmzip_utf8_valid:
+    xor ecx, ecx
+.Luv_loop:
+    cmp rcx, rsi
+    jae .Luv_ok
+    movzx eax, byte ptr [rdi + rcx]
+    cmp eax, 0x80
+    jb .Luv_ascii
+    cmp eax, 0xc2
+    jb .Luv_bad
+    cmp eax, 0xdf
+    jbe .Luv_two
+    cmp eax, 0xef
+    jbe .Luv_three
+    cmp eax, 0xf4
+    jbe .Luv_four
+    jmp .Luv_bad
+.Luv_ascii:
+    inc rcx
+    jmp .Luv_loop
+.Luv_two:
+    lea rdx, [rcx + 1]
+    cmp rdx, rsi
+    jae .Luv_bad
+    movzx edx, byte ptr [rdi + rcx + 1]
+    and edx, 0xc0
+    cmp edx, 0x80
+    jne .Luv_bad
+    add rcx, 2
+    jmp .Luv_loop
+.Luv_three:
+    lea rdx, [rcx + 2]
+    cmp rdx, rsi
+    jae .Luv_bad
+    movzx r8d, byte ptr [rdi + rcx + 1]
+    movzx r9d, byte ptr [rdi + rcx + 2]
+    and r9d, 0xc0
+    cmp r9d, 0x80
+    jne .Luv_bad
+    cmp eax, 0xe0
+    je .Luv_e0
+    cmp eax, 0xed
+    je .Luv_ed
+    mov r10d, r8d
+    and r10d, 0xc0
+    cmp r10d, 0x80
+    jne .Luv_bad
+    jmp .Luv_three_ok
+.Luv_e0:
+    cmp r8d, 0xa0
+    jb .Luv_bad
+    cmp r8d, 0xbf
+    ja .Luv_bad
+    jmp .Luv_three_ok
+.Luv_ed:
+    cmp r8d, 0x80
+    jb .Luv_bad
+    cmp r8d, 0x9f
+    ja .Luv_bad
+.Luv_three_ok:
+    add rcx, 3
+    jmp .Luv_loop
+.Luv_four:
+    lea rdx, [rcx + 3]
+    cmp rdx, rsi
+    jae .Luv_bad
+    movzx r8d, byte ptr [rdi + rcx + 1]
+    movzx r9d, byte ptr [rdi + rcx + 2]
+    movzx r10d, byte ptr [rdi + rcx + 3]
+    and r9d, 0xc0
+    cmp r9d, 0x80
+    jne .Luv_bad
+    and r10d, 0xc0
+    cmp r10d, 0x80
+    jne .Luv_bad
+    cmp eax, 0xf0
+    je .Luv_f0
+    cmp eax, 0xf4
+    je .Luv_f4
+    mov r10d, r8d
+    and r10d, 0xc0
+    cmp r10d, 0x80
+    jne .Luv_bad
+    jmp .Luv_four_ok
+.Luv_f0:
+    cmp r8d, 0x90
+    jb .Luv_bad
+    cmp r8d, 0xbf
+    ja .Luv_bad
+    jmp .Luv_four_ok
+.Luv_f4:
+    cmp r8d, 0x80
+    jb .Luv_bad
+    cmp r8d, 0x8f
+    ja .Luv_bad
+.Luv_four_ok:
+    add rcx, 4
+    jmp .Luv_loop
+.Luv_ok:
+    mov eax, 1
+    ret
+.Luv_bad:
+    xor eax, eax
+    ret
+.size asmzip_utf8_valid, .-asmzip_utf8_valid
+
+.globl asmzip_path_ok
+.hidden asmzip_path_ok
+# -----| return 1 when the entry name is a safe relative path, 0 otherwise
+# Rejects: empty, leading '/', backslash, control bytes, drive letters,
+# empty path parts, "." and ".." parts. A trailing '/' is allowed.
+.type asmzip_path_ok, @function
+asmzip_path_ok:
+    test rsi, rsi
+    jz .Lpo_bad
+    cmp byte ptr [rdi], '/'
+    je .Lpo_bad
+    cmp byte ptr [rdi], '\\'
+    je .Lpo_bad
+    # drive letter: s[0] alpha and s[1] == ':'
+    cmp rsi, 2
+    jb .Lpo_scan_start
+    cmp byte ptr [rdi + 1], ':'
+    jne .Lpo_scan_start
+    movzx eax, byte ptr [rdi]
+    or eax, 0x20
+    cmp eax, 'a'
+    jb .Lpo_scan_start
+    cmp eax, 'z'
+    jbe .Lpo_bad
+.Lpo_scan_start:
+    # index
+    xor ecx, ecx
+    # part start
+    xor edx, edx
+.Lpo_byte:
+    cmp rcx, rsi
+    je .Lpo_end_part
+    movzx eax, byte ptr [rdi + rcx]
+    test eax, eax
+    jz .Lpo_bad
+    cmp eax, 0x20
+    jb .Lpo_bad
+    cmp eax, 0x7f
+    je .Lpo_bad
+    cmp eax, '\\'
+    je .Lpo_bad
+    cmp eax, '/'
+    je .Lpo_slash
+    inc rcx
+    jmp .Lpo_byte
+.Lpo_slash:
+    # part is s[rdx..rcx)
+    mov r8, rcx
+    sub r8, rdx
+    # empty part
+    jz .Lpo_bad
+    cmp r8, 1
+    jne .Lpo_chk2
+    cmp byte ptr [rdi + rdx], '.'
+    je .Lpo_bad
+    jmp .Lpo_part_ok
+.Lpo_chk2:
+    cmp r8, 2
+    jne .Lpo_part_ok
+    cmp byte ptr [rdi + rdx], '.'
+    jne .Lpo_part_ok
+    cmp byte ptr [rdi + rdx + 1], '.'
+    je .Lpo_bad
+.Lpo_part_ok:
+    lea rdx, [rcx + 1]
+    inc rcx
+    cmp rdx, rsi
+    jb .Lpo_byte
+    # trailing slash at end
+    jmp .Lpo_ok
+.Lpo_end_part:
+    # last part (no trailing slash)
+    mov r8, rcx
+    sub r8, rdx
+    jz .Lpo_bad
+    cmp r8, 1
+    jne .Lpo_end_chk2
+    cmp byte ptr [rdi + rdx], '.'
+    je .Lpo_bad
+    jmp .Lpo_ok
+.Lpo_end_chk2:
+    cmp r8, 2
+    jne .Lpo_ok
+    cmp byte ptr [rdi + rdx], '.'
+    jne .Lpo_ok
+    cmp byte ptr [rdi + rdx + 1], '.'
+    je .Lpo_bad
+.Lpo_ok:
+    mov eax, 1
+    ret
+.Lpo_bad:
+    xor eax, eax
+    ret
+.size asmzip_path_ok, .-asmzip_path_ok
+
+.section .note.GNU-stack,"",@progbits
