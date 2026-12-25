@@ -24,13 +24,13 @@ Tiny pure-assembly ZIP archive library
 
 </div>
 
-asmzip is a small ZIP archive library written in assembly. It reads and writes stored and DEFLATE entries. The library includes asmgz for DEFLATE and CRC-32. You link one library and include one header.
-
+asmzip is a small ZIP archive library written in assembly. It reads and writes stored and DEFLATE entries.
 It works on Linux x86-64, i686, and ARM64; macOS, iOS, and Android ARM64; and Windows x86, x64, and ARM64.
 
 ## Features
 
 - Written fully in assembly. It has no C library calls, no heap, and no global state.
+- Based on the tiny but fast [asmgz](https://github.com/samyeyo/asmgz) library
 - Reads and writes stored and DEFLATE entries, directories, UTF-8 names, and ZIP64 archives.
 - Checks names, paths, sizes, CRC-32, offsets, and overlaps before use.
 - Small code size. The asmzip code and the asmgz code are in one static library.
