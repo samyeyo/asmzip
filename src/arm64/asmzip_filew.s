@@ -77,6 +77,7 @@ TYPE_FUNC(unix_to_dos)
 # -----| convert a unix time to MS-DOS time and date
 # x0 = seconds; returns w0 = dos time, w1 = dos date (clamped to 1980..2107)
 unix_to_dos:
+    stp x19, x30, [sp, #-16]!
     cmp x0, #0
     b.ge .Lud_pos
     mov x0, #0
@@ -97,7 +98,7 @@ unix_to_dos:
     msub x15, x14, x13, x12
     mov x16, #60
     udiv x17, x15, x16
-    msub x18, x17, x16, x15
+    msub x19, x17, x16, x15
     mov x9, #1980
 .Lud_year:
     mov x10, #0
@@ -140,12 +141,14 @@ unix_to_dos:
     lsl w0, w14, #11
     lsl w13, w17, #5
     orr w0, w0, w13
-    lsr w18, w18, #1
-    orr w0, w0, w18
+    lsr w19, w19, #1
+    orr w0, w0, w19
+    ldp x19, x30, [sp], #16
     ret
 .Lud_1980:
     mov w0, #0
     mov w1, #0x21
+    ldp x19, x30, [sp], #16
     ret
 SIZE_FUNC(unix_to_dos)
 

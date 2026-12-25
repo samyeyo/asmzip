@@ -143,9 +143,10 @@ asmzip_writer_init
         cbz x1, Lwi_arg_nopop
         LDR64 x9, x1, IO_WRITE
         cbz x9, Lwi_arg_nopop
-        stp x29, x30, [sp, #-48]!
+        stp x29, x30, [sp, #-64]!
         stp x19, x20, [sp, #16]
         stp x21, x22, [sp, #32]
+        stp x23, x24, [sp, #48]
         mov x19, x0
         mov x20, x1
         mov x21, x2
@@ -199,9 +200,10 @@ Lwi_zero
 Lwi_arg
         mov w0, #-1
 Lwi_ret
+        ldp x23, x24, [sp, #48]
         ldp x21, x22, [sp, #32]
         ldp x19, x20, [sp, #16]
-        ldp x29, x30, [sp], #48
+        ldp x29, x30, [sp], #64
         ret
 Lwi_arg_nopop
         mov w0, #-1
@@ -226,6 +228,7 @@ asmzip_entry_begin
         stp x21, x22, [sp, #32]
         stp x23, x24, [sp, #48]
         stp x25, x26, [sp, #64]
+        stp x27, x28, [sp, #80]
         mov x19, x0
         mov x20, x1
         mov x21, x2
@@ -494,6 +497,7 @@ Leb_symlink
 Leb_limit
         mov w0, #-7
 Leb_ret
+        ldp x27, x28, [sp, #80]
         ldp x25, x26, [sp, #64]
         ldp x23, x24, [sp, #48]
         ldp x21, x22, [sp, #32]
