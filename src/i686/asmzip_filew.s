@@ -188,7 +188,7 @@ DEF asmzip_entry_fwrite
     mov dword ptr [ebp - 16 - FW_EO], 24
     mov dword ptr [ebp - 16 - FW_EO + 4], 0
     push dword ptr [ebp - 16 - FW_STAT + STAT_MTIME_OFF]
-    CALL unix_to_dos
+    XCALL unix_to_dos
     add esp, 4
     mov dword ptr [ebp - 16 - FW_EO + 8], eax
     mov dword ptr [ebp - 16 - FW_EO + 12], edx
@@ -202,7 +202,7 @@ DEF asmzip_entry_fwrite
     push dword ptr [ebp + 20]
     push dword ptr [ebp + 16]
     push esi
-    CALL asmzip_entry_begin
+    XCALL asmzip_entry_begin
     add esp, 16
     test eax, eax
     jnz .Lfw_err
@@ -219,14 +219,14 @@ DEF asmzip_entry_fwrite
     lea eax, [ebp - 16 - FW_BUF]
     push eax
     push esi
-    CALL asmzip_entry_write
+    XCALL asmzip_entry_write
     add esp, 12
     test eax, eax
     jnz .Lfw_err_entry
     jmp .Lfw_loop
 .Lfw_eof:
     push esi
-    CALL asmzip_entry_end
+    XCALL asmzip_entry_end
     add esp, 4
     test eax, eax
     jnz .Lfw_err
@@ -242,7 +242,7 @@ DEF asmzip_entry_fwrite
     mov dword ptr [ebp - 16 - FW_STATUS], eax
 .Lfw_err_entry_saved:
     push esi
-    CALL asmzip_entry_end
+    XCALL asmzip_entry_end
     add esp, 4
     mov eax, dword ptr [ebp - 16 - FW_STATUS]
     jmp .Lfw_err

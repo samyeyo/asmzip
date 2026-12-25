@@ -106,7 +106,7 @@ DEF r_locate
     push dword ptr [ebp - 16 - RL_POSHI]
     push dword ptr [ebp - 16 - RL_POSLO]
     push ebx
-    CALL r_read_at
+    XCALL r_read_at
     add esp, 20
     test eax, eax
     jnz .Llo_io
@@ -352,7 +352,7 @@ DEF r_parse_cd
     push dword ptr [ebp - 16 - PC_POSHI]
     push dword ptr [ebp - 16 - PC_POSLO]
     push ebx
-    CALL r_read_at
+    XCALL r_read_at
     add esp, 20
     test eax, eax
     jnz .Lpc_ret
@@ -438,7 +438,7 @@ DEF r_parse_cd
     push edx
     push eax
     push ebx
-    CALL r_read_at
+    XCALL r_read_at
     add esp, 20
     test eax, eax
     jnz .Lpc_ret
@@ -483,7 +483,7 @@ DEF r_parse_cd
     push edx
     push eax
     push ebx
-    CALL r_read_at
+    XCALL r_read_at
     add esp, 20
     test eax, eax
     jnz .Lpc_ret
@@ -492,7 +492,7 @@ DEF r_parse_cd
     push dword ptr [ebp - 16 - PC_EXTRALEN]
     lea eax, [ebx + R_INBUF]
     push eax
-    CALL r_z64_extra
+    XCALL r_z64_extra
     add esp, 12
     test eax, eax
     jz .Lpc_after_extra
@@ -664,7 +664,7 @@ DEF r_parse
     push dword ptr [ebp + 16]
     push dword ptr [ebp + 12]
     push ebx
-    CALL r_parse_cd
+    XCALL r_parse_cd
     add esp, 12
     test eax, eax
     js .Lrp_ret
@@ -675,7 +675,7 @@ DEF r_parse
     push dword ptr [ebx + R_CUR_LOCAL_OFFSET + 4]
     push dword ptr [ebx + R_CUR_LOCAL_OFFSET]
     push ebx
-    CALL r_read_at
+    XCALL r_read_at
     add esp, 20
     test eax, eax
     jnz .Lrp_ret
@@ -733,7 +733,7 @@ DEF r_parse
     push edx
     push eax
     push ebx
-    CALL r_read_at
+    XCALL r_read_at
     add esp, 20
     test eax, eax
     jnz .Lrp_ret
@@ -981,7 +981,7 @@ DEF asmzip_reader_init
     push edx
     push eax
     push ebx
-    CALL r_read_at
+    XCALL r_read_at
     add esp, 20
     test eax, eax
     jnz .Lri_ret
@@ -1054,7 +1054,7 @@ DEF asmzip_reader_init
     push edx
     push eax
     push ebx
-    CALL r_read_at
+    XCALL r_read_at
     add esp, 20
     test eax, eax
     jnz .Lri_ret
@@ -1093,7 +1093,7 @@ DEF asmzip_reader_init
     push dword ptr [ebp - 16 - RI_Z64OFF + 4]
     push dword ptr [ebp - 16 - RI_Z64OFF]
     push ebx
-    CALL r_read_at
+    XCALL r_read_at
     add esp, 20
     test eax, eax
     jnz .Lri_ret
@@ -1211,7 +1211,7 @@ DEF asmzip_reader_init
     push dword ptr [ebp - 16 - RI_SCANPOS + 4]
     push dword ptr [ebp - 16 - RI_SCANPOS]
     push ebx
-    CALL r_parse_cd
+    XCALL r_parse_cd
     add esp, 12
     test eax, eax
     js .Lri_ret
@@ -1298,7 +1298,7 @@ DEF asmzip_reader_entry
     push dword ptr [ebp + 16]
     push dword ptr [ebp + 12]
     push ebx
-    CALL r_locate
+    XCALL r_locate
     add esp, 12
     test edx, edx
     js .Lre_ret
@@ -1306,7 +1306,7 @@ DEF asmzip_reader_entry
     push edx
     push eax
     push ebx
-    CALL r_parse
+    XCALL r_parse
     add esp, 16
     jmp .Lre_ret
 .Lre_arg:
@@ -1364,7 +1364,7 @@ DEF r_check_overlap
     push dword ptr [ebp - 16 - CO_CUR + 4]
     push dword ptr [ebp - 16 - CO_CUR]
     push ebx
-    CALL r_locate
+    XCALL r_locate
     add esp, 12
     test edx, edx
     js .Lco_ret
@@ -1372,7 +1372,7 @@ DEF r_check_overlap
     push edx
     push eax
     push ebx
-    CALL r_parse
+    XCALL r_parse
     add esp, 16
     test eax, eax
     jnz .Lco_ret
@@ -1430,7 +1430,7 @@ DEF asmzip_entry_open
     push dword ptr [ebp - 16 - EO_IDX + 4]
     push dword ptr [ebp - 16 - EO_IDX]
     push ebx
-    CALL r_locate
+    XCALL r_locate
     add esp, 12
     test edx, edx
     js .Leo_ret
@@ -1438,7 +1438,7 @@ DEF asmzip_entry_open
     push edx
     push eax
     push ebx
-    CALL r_parse
+    XCALL r_parse
     add esp, 16
     test eax, eax
     jnz .Leo_ret
@@ -1446,7 +1446,7 @@ DEF asmzip_entry_open
     push dword ptr [ebx + R_CUR_NAME_LEN]
     lea eax, [ebx + R_NAMEBUF]
     push eax
-    CALL asmzip_path_ok
+    XCALL asmzip_path_ok
     add esp, 8
     test eax, eax
     jz .Leo_path
@@ -1455,7 +1455,7 @@ DEF asmzip_entry_open
     push dword ptr [ebx + R_CUR_NAME_LEN]
     lea eax, [ebx + R_NAMEBUF]
     push eax
-    CALL asmzip_utf8_valid
+    XCALL asmzip_utf8_valid
     add esp, 8
     test eax, eax
     jz .Leo_path
@@ -1478,7 +1478,7 @@ DEF asmzip_entry_open
     push dword ptr [ebp - 16 - EO_IDX + 4]
     push dword ptr [ebp - 16 - EO_IDX]
     push ebx
-    CALL r_check_overlap
+    XCALL r_check_overlap
     add esp, 28
     test eax, eax
     jnz .Leo_ret
@@ -1486,7 +1486,7 @@ DEF asmzip_entry_open
     push dword ptr [ebp - 16 - EO_IDX + 4]
     push dword ptr [ebp - 16 - EO_IDX]
     push ebx
-    CALL r_locate
+    XCALL r_locate
     add esp, 12
     test edx, edx
     js .Leo_ret
@@ -1494,7 +1494,7 @@ DEF asmzip_entry_open
     push edx
     push eax
     push ebx
-    CALL r_parse
+    XCALL r_parse
     add esp, 16
     test eax, eax
     jnz .Leo_ret
@@ -1502,7 +1502,7 @@ DEF asmzip_entry_open
     jne .Leo_no_inflate
     push 2
     push ebx
-    CALL asmgz_inflate_init_format
+    XCALL asmgz_inflate_init_format
     add esp, 8
     test eax, eax
     jnz .Leo_deflate
@@ -1612,7 +1612,7 @@ DEF asmzip_entry_read
     push edx
     push eax
     push ebx
-    CALL r_read_at
+    XCALL r_read_at
     add esp, 20
     test eax, eax
     jnz .Ler_ret
@@ -1620,7 +1620,7 @@ DEF asmzip_entry_read
     push dword ptr [ebp - 16 - ER_COUNT]
     push dword ptr [ebp - 16 - ER_BUF]
     push eax
-    CALL asmgz_crc32_update
+    XCALL asmgz_crc32_update
     add esp, 12
     mov dword ptr [ebx + R_RESERVED], eax
     mov eax, dword ptr [ebp - 16 - ER_COUNT]
@@ -1687,7 +1687,7 @@ DEF asmzip_entry_read
     push edx
     push eax
     push ebx
-    CALL r_read_at
+    XCALL r_read_at
     add esp, 20
     test eax, eax
     jnz .Ler_df_err_done
@@ -1712,7 +1712,7 @@ DEF asmzip_entry_read
     lea eax, [ebp - 16 - ER_NEXTIN]
     push eax
     push ebx
-    CALL asmgz_inflate
+    XCALL asmgz_inflate
     add esp, 20
     mov dword ptr [ebp - 16 - ER_STATUS], eax
     mov ecx, dword ptr [ebx + R_IN_LEN]
@@ -1731,7 +1731,7 @@ DEF asmzip_entry_read
     add ecx, dword ptr [ebp - 16 - ER_COUNT]
     push ecx
     push eax
-    CALL asmgz_crc32_update
+    XCALL asmgz_crc32_update
     add esp, 12
     mov dword ptr [ebx + R_RESERVED], eax
     mov eax, dword ptr [ebp - 16 - ER_NEW]

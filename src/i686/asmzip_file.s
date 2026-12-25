@@ -60,7 +60,7 @@ DEF asmzip_entry_fread
     push dword ptr [ebp + 16]
     push dword ptr [ebp + 12]
     push esi
-    CALL asmzip_reader_entry
+    XCALL asmzip_reader_entry
     add esp, 16
     test eax, eax
     jnz .Lfr_ret
@@ -78,7 +78,7 @@ DEF asmzip_entry_fread
     push dword ptr [ebp + 16]
     push dword ptr [ebp + 12]
     push esi
-    CALL asmzip_entry_open
+    XCALL asmzip_entry_open
     add esp, 12
     test eax, eax
     jnz .Lfr_cleanup
@@ -89,7 +89,7 @@ DEF asmzip_entry_fread
     lea eax, [ebp - 16 - EF_BUF]
     push eax
     push esi
-    CALL asmzip_entry_read
+    XCALL asmzip_entry_read
     add esp, 16
     mov dword ptr [ebp - 16 - EF_STATUS], eax
     mov ecx, dword ptr [ebp - 16 - EF_PRODUCED]
@@ -124,7 +124,7 @@ DEF asmzip_entry_fread
     mov eax, SYS_CLOSE
     int 0x80
     push esi
-    CALL asmzip_entry_close
+    XCALL asmzip_entry_close
     add esp, 4
     test eax, eax
     jnz .Lfr_ret
@@ -140,7 +140,7 @@ DEF asmzip_entry_fread
     mov ebx, edi
     int 0x80
     push esi
-    CALL asmzip_entry_close
+    XCALL asmzip_entry_close
     add esp, 4
     mov eax, dword ptr [ebp - 16 - EF_STATUS]
     jmp .Lfr_ret

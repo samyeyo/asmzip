@@ -180,13 +180,13 @@ DEF asmzip_entry_begin
     ja .Leb_arg
     push edi
     push esi
-    CALL asmzip_utf8_valid
+    XCALL asmzip_utf8_valid
     add esp, 8
     test eax, eax
     jz .Leb_path
     push edi
     push esi
-    CALL asmzip_path_ok
+    XCALL asmzip_path_ok
     add esp, 8
     test eax, eax
     jz .Leb_path
@@ -415,14 +415,14 @@ DEF asmzip_entry_begin
     lea eax, [ebp - 16 - EB_LH]
     push eax
     push ebx
-    CALL w_write
+    XCALL w_write
     add esp, 12
     test eax, eax
     jnz .Leb_ret
     push dword ptr [ebp + 16]
     push dword ptr [ebp + 12]
     push ebx
-    CALL w_write
+    XCALL w_write
     add esp, 12
     test eax, eax
     jnz .Leb_ret
@@ -432,7 +432,7 @@ DEF asmzip_entry_begin
     lea eax, [ebp - 16 - EB_LH + 30]
     push eax
     push ebx
-    CALL w_write
+    XCALL w_write
     add esp, 12
     test eax, eax
     jnz .Leb_ret
@@ -442,7 +442,7 @@ DEF asmzip_entry_begin
     push 2
     push dword ptr [ebp - 16 - EB_LEVEL]
     push ebx
-    CALL asmgz_deflate_init_format
+    XCALL asmgz_deflate_init_format
     add esp, 12
     test eax, eax
     jnz .Leb_def_err
@@ -518,7 +518,7 @@ DEF asmzip_entry_write
     push dword ptr [ebp - 16 - EW_LEN]
     push dword ptr [ebp - 16 - EW_DATA]
     push ebx
-    CALL w_write
+    XCALL w_write
     add esp, 12
     test eax, eax
     jnz .Lew_ret
@@ -526,7 +526,7 @@ DEF asmzip_entry_write
     push dword ptr [ebp - 16 - EW_LEN]
     push dword ptr [ebp - 16 - EW_DATA]
     push eax
-    CALL asmgz_crc32_update
+    XCALL asmgz_crc32_update
     add esp, 12
     mov dword ptr [ebx + W_CRC], eax
     mov eax, dword ptr [ebp - 16 - EW_LEN]
@@ -560,7 +560,7 @@ DEF asmzip_entry_write
     lea eax, [ebp - 16 - EW_NEXTIN]
     push eax
     push ebx
-    CALL asmgz_deflate
+    XCALL asmgz_deflate
     add esp, 24
     mov dword ptr [ebp - 16 - EW_RET], eax
     test eax, eax
@@ -579,7 +579,7 @@ DEF asmzip_entry_write
     lea eax, [ebx + W_OUTBUF]
     push eax
     push ebx
-    CALL w_write
+    XCALL w_write
     add esp, 12
     test eax, eax
     jnz .Lew_ret
@@ -592,7 +592,7 @@ DEF asmzip_entry_write
     push dword ptr [ebp - 16 - EW_LEN]
     push dword ptr [ebp - 16 - EW_DATA]
     push eax
-    CALL asmgz_crc32_update
+    XCALL asmgz_crc32_update
     add esp, 12
     mov dword ptr [ebx + W_CRC], eax
     mov eax, dword ptr [ebp - 16 - EW_LEN]
@@ -655,7 +655,7 @@ DEF asmzip_entry_end
     lea eax, [ebp - 16 - EE_NEXTIN]
     push eax
     push ebx
-    CALL asmgz_deflate
+    XCALL asmgz_deflate
     add esp, 24
     mov dword ptr [ebp - 16 - EE_STATUS], eax
     test eax, eax
@@ -674,7 +674,7 @@ DEF asmzip_entry_end
     lea eax, [ebx + W_OUTBUF]
     push eax
     push ebx
-    CALL w_write
+    XCALL w_write
     add esp, 12
     test eax, eax
     jnz .Lee_ret
@@ -702,7 +702,7 @@ DEF asmzip_entry_end
     push edx
     push eax
     push ebx
-    CALL w_seek
+    XCALL w_seek
     add esp, 12
     test eax, eax
     jnz .Lee_ret
@@ -723,7 +723,7 @@ DEF asmzip_entry_end
     lea eax, [ebp - 16 - EE_PBUF]
     push eax
     push ebx
-    CALL w_write
+    XCALL w_write
     add esp, 12
     test eax, eax
     jnz .Lee_ret
@@ -737,7 +737,7 @@ DEF asmzip_entry_end
     push edx
     push eax
     push ebx
-    CALL w_seek
+    XCALL w_seek
     add esp, 12
     test eax, eax
     jnz .Lee_ret
@@ -753,7 +753,7 @@ DEF asmzip_entry_end
     lea eax, [ebp - 16 - EE_PBUF]
     push eax
     push ebx
-    CALL w_write
+    XCALL w_write
     add esp, 12
     test eax, eax
     jnz .Lee_ret
@@ -763,7 +763,7 @@ DEF asmzip_entry_end
     lea eax, [ebp - 16 - EE_PBUF]
     push eax
     push ebx
-    CALL w_write
+    XCALL w_write
     add esp, 12
     test eax, eax
     jnz .Lee_ret
@@ -771,7 +771,7 @@ DEF asmzip_entry_end
     push dword ptr [ebp - 16 - EE_SAVEPOS + 4]
     push dword ptr [ebp - 16 - EE_SAVEPOS]
     push ebx
-    CALL w_seek
+    XCALL w_seek
     add esp, 12
     test eax, eax
     jnz .Lee_ret
@@ -807,7 +807,7 @@ DEF asmzip_entry_end
     lea eax, [ebp - 16 - EE_DBUF]
     push eax
     push ebx
-    CALL w_write
+    XCALL w_write
     add esp, 12
     test eax, eax
     jnz .Lee_ret
@@ -957,14 +957,14 @@ DEF asmzip_writer_done
     push 46
     push edi
     push ebx
-    CALL w_write
+    XCALL w_write
     add esp, 12
     test eax, eax
     jnz .Lwd_ret
     push dword ptr [ebp - 16 - WD_NAMELEN]
     push dword ptr [ebp - 16 - WD_NAME]
     push ebx
-    CALL w_write
+    XCALL w_write
     add esp, 12
     test eax, eax
     jnz .Lwd_ret
@@ -988,7 +988,7 @@ DEF asmzip_writer_done
     push 28
     push edi
     push ebx
-    CALL w_write
+    XCALL w_write
     add esp, 12
     test eax, eax
     jnz .Lwd_ret
@@ -1054,7 +1054,7 @@ DEF asmzip_writer_done
     push 56
     push edi
     push ebx
-    CALL w_write
+    XCALL w_write
     add esp, 12
     test eax, eax
     jnz .Lwd_ret
@@ -1070,7 +1070,7 @@ DEF asmzip_writer_done
     push 20
     push edi
     push ebx
-    CALL w_write
+    XCALL w_write
     add esp, 12
     test eax, eax
     jnz .Lwd_ret
@@ -1085,7 +1085,7 @@ DEF asmzip_writer_done
     push 22
     push edi
     push ebx
-    CALL w_write
+    XCALL w_write
     add esp, 12
     test eax, eax
     jnz .Lwd_ret
@@ -1108,7 +1108,7 @@ DEF asmzip_writer_done
     push 22
     push edi
     push ebx
-    CALL w_write
+    XCALL w_write
     add esp, 12
     test eax, eax
     jnz .Lwd_ret

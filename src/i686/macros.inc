@@ -28,7 +28,7 @@
 .size \name, .-\name
 .endm
 
-.macro CALL name
+.macro XCALL name
     call \name
 .endm
 

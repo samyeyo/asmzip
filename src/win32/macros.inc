@@ -22,7 +22,7 @@ _\name:
 .macro FSIZE name
 .endm
 
-.macro CALL name
+.macro XCALL name
     call _\name
 .endm
 
