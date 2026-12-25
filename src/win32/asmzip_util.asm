@@ -145,7 +145,6 @@ D_OUTLEFT EQU 84
 .code
 
         PUBLIC _asmzip_utf8_valid
-    HIDE asmzip_utf8_valid
         ; -----| return 1 for valid UTF-8 and 0 otherwise
 _asmzip_utf8_valid:
     push ebx
@@ -264,7 +263,6 @@ Luv_bad:
     ret
 
         PUBLIC _asmzip_path_ok
-    HIDE asmzip_path_ok
         ; -----| return 1 when the entry name is a safe relative path, 0 otherwise
         ; Rejects: empty, leading '/', backslash, control bytes, drive letters,
         ; empty path parts, "." and ".." parts. A trailing '/' is allowed.
