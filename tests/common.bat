@@ -58,24 +58,16 @@ set "ASMZIP_LIB_PATH=%ROOT%\build\%TARGET_ARG%\libasmzip.a"
 if not exist "%ASMZIP_LIB_PATH%" goto error_no_libasmzip
 :have_asmzip_lib
 
-set "CFG=%ROOT%\build\%TARGET_ARG%\toolchain.txt"
-call "%ROOT%\build.bat" --target=%TARGET_ARG% --toolchain=%TOOLCHAIN_ARG% --config > "%CFG%" 2> "%CFG%.err"
-if errorlevel 1 (
-    type "%CFG%.err" 1>&2
-    exit /b 1
-)
 set "TC="
-set "LINE="
-for /f "delims=" %%A in ('findstr /b "Toolchain:" "%CFG%"') do set "LINE=%%A"
-if defined LINE for /f "tokens=*" %%B in ("%LINE:~11%") do set "TC=%%B"
 set "CC_PATH="
-set "LINE="
-for /f "delims=" %%A in ('findstr /b "Compiler:" "%CFG%"') do set "LINE=%%A"
-if defined LINE for /f "tokens=*" %%B in ("%LINE:~10%") do set "CC_PATH=%%B"
 set "AR_PATH="
-set "LINE="
-for /f "delims=" %%A in ('findstr /b "Archiver:" "%CFG%"') do set "LINE=%%A"
-if defined LINE for /f "tokens=*" %%B in ("%LINE:~10%") do set "AR_PATH=%%B"
+for /f "usebackq tokens=1,* delims=:" %%A in (`call "%ROOT%\build.bat" --target=%TARGET_ARG% --toolchain=%TOOLCHAIN_ARG% --config`) do (
+    for /f "tokens=*" %%C in ("%%B") do (
+        if /i "%%A"=="Toolchain" set "TC=%%C"
+        if /i "%%A"=="Compiler" set "CC_PATH=%%C"
+        if /i "%%A"=="Archiver" set "AR_PATH=%%C"
+    )
+)
 set "TRIPLE="
 if /i "%TARGET_ARG%"=="win64" set "TRIPLE=x86_64-w64-windows-gnu"
 if /i "%TARGET_ARG%"=="win32" set "TRIPLE=i686-w64-windows-gnu"
