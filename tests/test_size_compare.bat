@@ -3,13 +3,14 @@
 @rem MIT License
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-cd /d "%~dp0.."
+set "TESTS_DIR=%~dp0"
+cd /d "%TESTS_DIR%.."
 
 if /i "%~1"=="--help" goto usage_ok
 if /i "%~1"=="-h" goto usage_ok
 if not "%~1"=="" goto error_arg
 
-call "%~dp0common.bat" :prepare
+call "%TESTS_DIR%common.bat" :prepare
 if errorlevel 1 exit /b 1
 cd /d "%ROOT%"
 where tar.exe >nul 2>nul
@@ -34,34 +35,34 @@ set "CANADA_SIZE=2251051"
 echo == target: %TARGET_ARG% (toolchain: %TC%, compiler: %CC_PATH%) ==
 echo == sources ==
 if not exist "%SRC%\miniz-3.1.2\miniz.c" (
-    if not exist "%SRC%\miniz-3.1.2.zip" call "%~dp0common.bat" :download "%MINIZ_URL%" "%SRC%\miniz-3.1.2.zip"
+    if not exist "%SRC%\miniz-3.1.2.zip" call "%TESTS_DIR%common.bat" :download "%MINIZ_URL%" "%SRC%\miniz-3.1.2.zip"
     if errorlevel 1 goto error_download
     if not exist "%SRC%\miniz-3.1.2" mkdir "%SRC%\miniz-3.1.2"
     powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -LiteralPath '%SRC%\miniz-3.1.2.zip' -DestinationPath '%SRC%\miniz-3.1.2' -Force"
     if errorlevel 1 goto error_extract
 )
 if not exist "%SRC%\kubazip\src\zip.c" (
-    if not exist "%SRC%\kubazip.tar.gz" call "%~dp0common.bat" :download "%KUBAZIP_URL%" "%SRC%\kubazip.tar.gz"
+    if not exist "%SRC%\kubazip.tar.gz" call "%TESTS_DIR%common.bat" :download "%KUBAZIP_URL%" "%SRC%\kubazip.tar.gz"
     if errorlevel 1 goto error_download
     if not exist "%SRC%\kubazip" mkdir "%SRC%\kubazip"
     tar.exe -xzf "%SRC%\kubazip.tar.gz" -C "%SRC%\kubazip" --strip-components=1
     if errorlevel 1 goto error_extract
 )
 if not exist "%SRC%\zlib-1.3.1\zlib.h" (
-    if not exist "%SRC%\zlib-1.3.1.tar.gz" call "%~dp0common.bat" :download "%ZLIB_URL%" "%SRC%\zlib-1.3.1.tar.gz"
+    if not exist "%SRC%\zlib-1.3.1.tar.gz" call "%TESTS_DIR%common.bat" :download "%ZLIB_URL%" "%SRC%\zlib-1.3.1.tar.gz"
     if errorlevel 1 goto error_download
     if not exist "%SRC%\zlib-1.3.1" mkdir "%SRC%\zlib-1.3.1"
     tar.exe -xzf "%SRC%\zlib-1.3.1.tar.gz" -C "%SRC%\zlib-1.3.1" --strip-components=1
     if errorlevel 1 goto error_extract
 )
 if not exist "%SRC%\zlib-ng-2.3.3\configure" (
-    if not exist "%SRC%\zlib-ng-2.3.3.tar.gz" call "%~dp0common.bat" :download "%ZLIB_NG_URL%" "%SRC%\zlib-ng-2.3.3.tar.gz"
+    if not exist "%SRC%\zlib-ng-2.3.3.tar.gz" call "%TESTS_DIR%common.bat" :download "%ZLIB_NG_URL%" "%SRC%\zlib-ng-2.3.3.tar.gz"
     if errorlevel 1 goto error_download
     if not exist "%SRC%\zlib-ng-2.3.3" mkdir "%SRC%\zlib-ng-2.3.3"
     tar.exe -xzf "%SRC%\zlib-ng-2.3.3.tar.gz" -C "%SRC%\zlib-ng-2.3.3" --strip-components=1
     if errorlevel 1 goto error_extract
 )
-if not exist "%SRC%\canada.json" call "%~dp0common.bat" :download "%CANADA_URL%" "%SRC%\canada.json"
+if not exist "%SRC%\canada.json" call "%TESTS_DIR%common.bat" :download "%CANADA_URL%" "%SRC%\canada.json"
 if errorlevel 1 goto error_download
 for %%A in ("%SRC%\canada.json") do set "CSIZE=%%~zA"
 if not "%CSIZE%"=="%CANADA_SIZE%" goto error_canada

@@ -3,7 +3,8 @@
 @rem MIT License
 @echo off
 setlocal EnableExtensions
-cd /d "%~dp0.."
+set "TESTS_DIR=%~dp0"
+cd /d "%TESTS_DIR%.."
 
 set "TARGET_ARG=%TARGET%"
 set "TOOLCHAIN_ARG=%TOOLCHAIN%"
@@ -79,7 +80,7 @@ if defined TARGET_ARG (
     if /i "%TARGET_ARG%"=="winarm64" set "TARGET_ARG=winarm64"
 )
 if not defined TOOLCHAIN_ARG set "TOOLCHAIN_ARG=auto"
-call "%~dp0common.bat" :prepare
+call "%TESTS_DIR%common.bat" :prepare
 if errorlevel 1 exit /b 1
 cd /d "%ROOT%"
 

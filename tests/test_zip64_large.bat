@@ -3,15 +3,16 @@
 @rem MIT License
 @echo off
 setlocal EnableExtensions
-cd /d "%~dp0.."
+set "TESTS_DIR=%~dp0"
+cd /d "%TESTS_DIR%.."
 
 if /i "%~1"=="--help" goto usage_ok
 if /i "%~1"=="-h" goto usage_ok
 if not "%~1"=="" goto error_arg
 
-call "%~dp0common.bat" :prepare
+call "%TESTS_DIR%common.bat" :prepare
 if errorlevel 1 exit /b 1
-call "%~dp0common.bat" :fetch_7zip
+call "%TESTS_DIR%common.bat" :fetch_7zip
 if errorlevel 1 exit /b 1
 cd /d "%ROOT%"
 
