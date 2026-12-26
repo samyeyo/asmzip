@@ -128,15 +128,17 @@ asmzip_path_ok:
     jz .Lpo_bad_nopop
     push rbx
     push r12
+    push r13
+    push r14
     sub rsp, 8
     mov rbx, rdi
     mov r12, rsi
-    xor ecx, ecx
-    xor edx, edx
+    xor r13d, r13d
+    xor r14d, r14d
 .Lpo_byte:
-    cmp rcx, r12
+    cmp r13, r12
     je .Lpo_end_part
-    movzx eax, byte ptr [rbx + rcx]
+    movzx eax, byte ptr [rbx + r13]
     test eax, eax
     jz .Lpo_bad
     cmp eax, 0x20
@@ -161,27 +163,27 @@ asmzip_path_ok:
     je .Lpo_bad
     cmp eax, 0x2f
     je .Lpo_slash
-    inc rcx
+    inc r13
     jmp .Lpo_byte
 .Lpo_slash:
-    mov r8, rcx
-    sub r8, rdx
+    mov r8, r13
+    sub r8, r14
     jz .Lpo_bad
-    lea rdi, [rbx + rdx]
+    lea rdi, [rbx + r14]
     mov rsi, r8
     call po_part_ok
     test eax, eax
     jz .Lpo_bad
-    lea rdx, [rcx + 1]
-    mov rcx, rdx
-    cmp rcx, r12
+    lea r14, [r13 + 1]
+    mov r13, r14
+    cmp r13, r12
     jb .Lpo_byte
     jmp .Lpo_ok
 .Lpo_end_part:
-    mov r8, rcx
-    sub r8, rdx
+    mov r8, r13
+    sub r8, r14
     jz .Lpo_ok
-    lea rdi, [rbx + rdx]
+    lea rdi, [rbx + r14]
     mov rsi, r8
     call po_part_ok
     test eax, eax
@@ -193,6 +195,8 @@ asmzip_path_ok:
     xor eax, eax
 .Lpo_ret:
     add rsp, 8
+    pop r14
+    pop r13
     pop r12
     pop rbx
     ret

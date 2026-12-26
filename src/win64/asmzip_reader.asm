@@ -1048,6 +1048,9 @@ i_r_overlap_build:
     push r13
     push r14
     push r15
+    push rsi
+    push rdi
+    sub rsp, 32
     mov rbx, rdi
     mov r12, qword ptr [rbx + R_ENTRY_COUNT]
     cmp r12, OVERLAP_CAP
@@ -1160,6 +1163,9 @@ Lob_mark_done:
 Lob_limit:
     mov eax, -7
 Lob_ret:
+    add rsp, 32
+    pop rdi
+    pop rsi
     pop r15
     pop r14
     pop r13
