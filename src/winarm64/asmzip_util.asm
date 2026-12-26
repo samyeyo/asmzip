@@ -277,6 +277,32 @@ Lpp_try_nul
 Lpp_chk4
         cmp x5, #4
         bne Lpp_chk6
+        ldrb w6, [x0, #3]
+        cmp w6, #0x31
+        blo Lpp_good
+        cmp w6, #0x39
+        bhi Lpp_good
+        ldrb w2, [x0]
+        orr w2, w2, #0x20
+        ldrb w3, [x0, #1]
+        orr w3, w3, #0x20
+        ldrb w4, [x0, #2]
+        orr w4, w4, #0x20
+        cmp w2, #0x63
+        bne Lpp_try_lpt
+        cmp w3, #0x6f
+        bne Lpp_try_lpt
+        cmp w4, #0x6d
+        beq Lpp_bad
+Lpp_try_lpt
+        cmp w2, #0x6c
+        bne Lpp_good
+        cmp w3, #0x70
+        bne Lpp_good
+        cmp w4, #0x74
+        beq Lpp_bad
+        b Lpp_good
+Lpp_chk6
         cmp x5, #6
         bne Lpp_chk7
         ldrb w2, [x0]
@@ -350,55 +376,6 @@ Lpp_chk7
         cmp w2, #0x74
         bne Lpp_good
         ldrb w2, [x0, #6]
-        cmp w2, #0x24
-        beq Lpp_bad
-Lpp_good
-        cmp w6, #0x39
-        bhi Lpp_good
-        ldrb w2, [x0]
-        orr w2, w2, #0x20
-        ldrb w3, [x0, #1]
-        orr w3, w3, #0x20
-        ldrb w4, [x0, #2]
-        orr w4, w4, #0x20
-        cmp w2, #0x63
-        bne Lpp_try_lpt
-        cmp w3, #0x6f
-        bne Lpp_try_lpt
-        cmp w4, #0x6d
-        beq Lpp_bad
-Lpp_try_lpt
-        cmp w2, #0x6c
-        bne Lpp_good
-        cmp w3, #0x70
-        bne Lpp_good
-        cmp w4, #0x74
-        beq Lpp_bad
-        b Lpp_good
-Lpp_chk6
-        cmp x5, #6
-        bne Lpp_good
-        ldrb w2, [x0]
-        orr w2, w2, #0x20
-        cmp w2, #0x63
-        bne Lpp_good
-        ldrb w2, [x0, #1]
-        orr w2, w2, #0x20
-        cmp w2, #0x6c
-        bne Lpp_good
-        ldrb w2, [x0, #2]
-        orr w2, w2, #0x20
-        cmp w2, #0x6f
-        bne Lpp_good
-        ldrb w2, [x0, #3]
-        orr w2, w2, #0x20
-        cmp w2, #0x63
-        bne Lpp_good
-        ldrb w2, [x0, #4]
-        orr w2, w2, #0x20
-        cmp w2, #0x6b
-        bne Lpp_good
-        ldrb w2, [x0, #5]
         cmp w2, #0x24
         beq Lpp_bad
 Lpp_good
