@@ -456,7 +456,8 @@ limit returns `ASMZIP_ERR_LIMIT`.
 
 The library includes two optional file helpers. They use Linux, macOS, or
 Windows system calls directly, not C library file functions. If you do not
-call them, the linker does not pull them in. They do not create folders. See
+call them, the linker does not pull them in. `asmzip_entry_fread` creates
+missing parent folders safely. See
 [`examples/unzip.c`](../examples/unzip.c) and
 [`examples/zip.c`](../examples/zip.c) for full tools.
 
@@ -465,11 +466,13 @@ call them, the linker does not pull them in. They do not create folders. See
 Extract entry `index` to the file `fs_path`. `mem` is an initialised reader.
 
 - The reader must be idle (no open entry).
-- It validates the entry with `asmzip_entry_open` before it touches the file
-  system. If the entry is rejected, the file system is not changed.
-- The parent folder must exist and every parent component must be a real
-  folder. The helper does not follow symlinked parent folders (or Windows
-  reparse points). A symlinked parent returns `ASMZIP_ERR_SYMLINK`.
+- It validates the entry with `asmzip_entry_open` before it creates any folder
+  or touches the file system. If the entry is rejected, the file system is not
+  changed.
+- Missing parent folders are created one component at a time. Every existing
+  parent component must be a real folder. The helper does not follow symlinked
+  parent folders (or Windows reparse points). A symlinked parent returns
+  `ASMZIP_ERR_SYMLINK`.
 - The final path must not be an existing symlink, reparse point, or folder.
   A symlink returns `ASMZIP_ERR_SYMLINK`.
 - The helper writes a temporary file in the same folder and replaces
@@ -516,14 +519,14 @@ reader rejects those entries when you call `asmzip_entry_open` or
 `asmzip_entry_fread`. It checks the CRC-32 and sizes during extraction.
 
 The reader never writes files. Only `asmzip_entry_fread` writes one file. It
-validates the entry first, rejects symlinked parent folders and reparse
-points, rejects a symlink at the output path, and replaces the target only
-after a complete successful extraction. A pre-existing target file stays
-untouched on any rejection or failure. `examples/unzip.c` validates each
-entry before it creates any directory, and creates parent folders without
-following symlinks. Create folders and check final paths in your own code
-when you extract many entries. The limits stop accidental damage and simple
-zip bombs. They do not replace your own policy checks.
+validates the entry first, creates missing parent folders without following
+symlinks or reparse points, rejects a symlink at the output path, and replaces
+the target only after a complete successful extraction. A pre-existing target
+file stays untouched on any rejection or failure. `examples/unzip.c` calls
+`asmzip_entry_fread`, which validates each entry before it creates any folder.
+Check final paths in your own code when you extract many entries. The limits
+stop accidental damage and simple zip bombs. They do not replace your own
+policy checks.
 
 ## ZIP64
 

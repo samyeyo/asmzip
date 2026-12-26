@@ -9,6 +9,7 @@
 .equ SYS_WRITE,      4
 .equ SYS_CLOSE,      6
 .equ SYS_OPENAT,     295
+.equ SYS_MKDIRAT,    296
 .equ SYS_READLINKAT, 305
 .equ SYS_UNLINKAT,   301
 .equ SYS_RENAMEAT,   302
@@ -147,7 +148,22 @@ DEF asmzip_entry_fread
     int 0x80
     mov ebx, dword ptr [ebp - 16 - FR_READER]
     test eax, eax
+    jns .Lfr_dir_ok
+    mov eax, SYS_MKDIRAT
+    mov ebx, dword ptr [ebp - 16 - FR_DIRFD]
+    mov ecx, edi
+    mov edx, 0x1ED
+    int 0x80
+    mov eax, SYS_OPENAT
+    mov ebx, dword ptr [ebp - 16 - FR_DIRFD]
+    mov ecx, edi
+    mov edx, O_DIR_FLAGS
+    xor esi, esi
+    int 0x80
+    mov ebx, dword ptr [ebp - 16 - FR_READER]
+    test eax, eax
     js .Lfr_dir_fail
+.Lfr_dir_ok:
     mov edi, eax
     cmp dword ptr [ebp - 16 - FR_OWNED], 0
     je .Lfr_no_old_dir

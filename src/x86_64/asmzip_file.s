@@ -12,6 +12,7 @@
 .equ SYS_WRITE,      1
 .equ SYS_CLOSE,      3
 .equ SYS_OPENAT,     257
+.equ SYS_MKDIRAT,    258
 .equ SYS_UNLINKAT,   263
 .equ SYS_RENAMEAT,   264
 .equ SYS_READLINKAT, 267
@@ -136,7 +137,17 @@ asmzip_entry_fread:
     xor r10d, r10d
     syscall
     test rax, rax
+    jns .Lfr_dir_ok
+    mov eax, SYS_MKDIRAT
+    mov edx, 0x1ED
+    syscall
+    mov eax, SYS_OPENAT
+    mov edx, O_DIR_FLAGS
+    xor r10d, r10d
+    syscall
+    test rax, rax
     js .Lfr_dir_fail
+.Lfr_dir_ok:
     mov r13, rax
     test r14d, r14d
     jz .Lfr_no_old_dir

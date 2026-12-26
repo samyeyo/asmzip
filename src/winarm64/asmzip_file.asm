@@ -5,6 +5,7 @@
         INCLUDE macros.inc
 
         IMPORT CreateFileA
+        IMPORT CreateDirectoryA
         IMPORT WriteFile
         IMPORT ReadFile
         IMPORT CloseHandle
@@ -145,7 +146,16 @@ Lfr_pcopy_done
         bl GetFileAttributesA
         mov w9, #-1
         cmp w0, w9
+        bne Lfr_parent_ok
+        ADD_OFF x0, sp, FR_TMP
+        mov x1, #0
+        bl CreateDirectoryA
+        ADD_OFF x0, sp, FR_TMP
+        bl GetFileAttributesA
+        mov w9, #-1
+        cmp w0, w9
         beq Lfr_io_err_nofd
+Lfr_parent_ok
         tst w0, #FILE_ATTRIBUTE_REPARSE_POINT
         bne Lfr_symlink
         tst w0, #FILE_ATTRIBUTE_DIRECTORY

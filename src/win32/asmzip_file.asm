@@ -12,6 +12,7 @@
         EXTERN _asmgz_inflate:PROC
         EXTERN _asmgz_inflate_init_format:PROC
         EXTERN _CreateFileA@28:PROC
+        EXTERN _CreateDirectoryA@8:PROC
         EXTERN _ReadFile@20:PROC
         EXTERN _WriteFile@20:PROC
         EXTERN _GetFileTime@16:PROC
@@ -156,7 +157,17 @@ Lfr_pcopy_done:
     push eax
     call _GetFileAttributesA@4
     cmp eax, INVALID_FILE_ATTRIBUTES
+    jne Lfr_parent_ok
+    push 0
+    lea eax, [ebp - 16 - FR_TMP]
+    push eax
+    call _CreateDirectoryA@8
+    lea eax, [ebp - 16 - FR_TMP]
+    push eax
+    call _GetFileAttributesA@4
+    cmp eax, INVALID_FILE_ATTRIBUTES
     je Lfr_io_err_nofd
+Lfr_parent_ok:
     test eax, FILE_ATTRIBUTE_REPARSE_POINT
     jnz Lfr_symlink
     test eax, FILE_ATTRIBUTE_DIRECTORY

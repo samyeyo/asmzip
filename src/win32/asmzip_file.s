@@ -132,7 +132,17 @@ DEF asmzip_entry_fread
     push eax
     call dword ptr [__imp__GetFileAttributesA@4]
     cmp eax, INVALID_FILE_ATTRIBUTES
+    jne .Lfr_parent_ok
+    push 0
+    lea eax, [ebp - 16 - FR_TMP]
+    push eax
+    call dword ptr [__imp__CreateDirectoryA@8]
+    lea eax, [ebp - 16 - FR_TMP]
+    push eax
+    call dword ptr [__imp__GetFileAttributesA@4]
+    cmp eax, INVALID_FILE_ATTRIBUTES
     je .Lfr_io_err_nofd
+.Lfr_parent_ok:
     test eax, FILE_ATTRIBUTE_REPARSE_POINT
     jnz .Lfr_symlink
     test eax, FILE_ATTRIBUTE_DIRECTORY
