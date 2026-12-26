@@ -517,6 +517,161 @@ static void test_file_helpers(void) {
 }
 
 
+static int write_text_file(const char *path, const char *s) {
+    FILE *f = fopen(path, "wb");
+    if (!f) return -1;
+    if (s && *s) fwrite(s, 1, strlen(s), f);
+    fclose(f);
+    return 0;
+}
+
+static int read_file_equals(const char *path, const char *s) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    char buf[256];
+    size_t n = fread(buf, 1, sizeof buf, f);
+    fclose(f);
+    size_t m = strlen(s);
+    return n == m && memcmp(buf, s, m) == 0;
+}
+
+static void test_security_fread(void) {
+    const char *dir = "asmzip_sec_tmp";
+    const char *destdir = "asmzip_sec_tmp/dest";
+    const char *target = "asmzip_sec_tmp/dest/file.bin";
+    const char *outside = "asmzip_sec_tmp/outside.txt";
+#ifdef _WIN32
+    _mkdir(dir);
+    _mkdir(destdir);
+#else
+    mkdir(dir, 0755);
+    mkdir(destdir, 0755);
+#endif
+    unlink(target);
+    unlink(outside);
+    write_text_file(outside, "KEEP-OUTSIDE");
+    write_text_file(target, "KEEP-TARGET");
+
+    /* rejected entry (unsafe name): existing target must stay untouched */
+    int r = writer_setup(1, 0, ASMZIP_METHOD_STORE);
+    CHECK_EQ(r, 0, "sec setup");
+    CHECK_EQ(add_entry("bad.txt", "ok", 2, 0, 0), 0, "sec add");
+    CHECK_EQ(asmzip_writer_done(W), 0, "sec done");
+    static uint8_t z[1 << 20];
+    memcpy(z, out_mem.buf, out_mem.len);
+    size_t zlen = out_mem.len;
+    cd_loc loc;
+    CHECK_EQ(cd_record(z, zlen, 0, &loc), 0, "sec cd");
+    memcpy(z + loc.pos + 46, "../evil", 7);
+    memcpy(z + 30, "../evil", 7);
+    memio m = {z, sizeof z, zlen, 0};
+    asmzip_io io;
+    CHECK_EQ(reader_setup(&io, &m, NULL), 0, "sec reader");
+    CHECK_EQ(asmzip_entry_fread(R, 0, target), ASMZIP_ERR_PATH, "fread rejected path");
+    CHECK(read_file_equals(target, "KEEP-TARGET"), "rejected fread preserves target");
+
+    /* failure during extraction (CRC): pre-existing target must stay untouched */
+    r = writer_setup(1, 0, ASMZIP_METHOD_STORE);
+    CHECK_EQ(r, 0, "crc setup");
+    CHECK_EQ(add_entry("crc.bin", "hello", 5, 0, 0), 0, "crc add");
+    CHECK_EQ(asmzip_writer_done(W), 0, "crc done");
+    memcpy(z, out_mem.buf, out_mem.len);
+    zlen = out_mem.len;
+    z[30 + 7] ^= 0xFF;
+    memio m2 = {z, sizeof z, zlen, 0};
+    CHECK_EQ(reader_setup(&io, &m2, NULL), 0, "crc reader");
+    CHECK_EQ(asmzip_entry_fread(R, 0, target), ASMZIP_ERR_CRC, "fread crc failure");
+    CHECK(read_file_equals(target, "KEEP-TARGET"), "failed fread preserves target");
+
+#ifndef _WIN32
+    /* symlinked parent in destination must not be followed */
+    unlink("asmzip_sec_tmp/dest/link");
+    if (symlink("..", "asmzip_sec_tmp/dest/link") == 0) {
+        r = writer_setup(1, 0, ASMZIP_METHOD_STORE);
+        CHECK_EQ(r, 0, "sym setup");
+        CHECK_EQ(add_entry("outside.txt", "HACKED", 6, 0, 0), 0, "sym add");
+        CHECK_EQ(asmzip_writer_done(W), 0, "sym done");
+        memio m3 = {out_mem.buf, out_mem.len, out_mem.len, 0};
+        CHECK_EQ(reader_setup(&io, &m3, NULL), 0, "sym reader");
+        CHECK_EQ(asmzip_entry_fread(R, 0, "asmzip_sec_tmp/dest/link/outside.txt"),
+                 ASMZIP_ERR_SYMLINK, "fread rejects symlink parent");
+        CHECK(read_file_equals(outside, "KEEP-OUTSIDE"), "outside file untouched");
+        unlink("asmzip_sec_tmp/dest/link");
+    }
+#endif
+    unlink(target);
+    unlink(outside);
+#ifdef _WIN32
+    _rmdir(destdir);
+    _rmdir(dir);
+#else
+    rmdir(destdir);
+    rmdir(dir);
+#endif
+    printf("ok security fread\n");
+}
+
+static void test_security_paths(void) {
+    int r = writer_setup(1, 0, ASMZIP_METHOD_STORE);
+    CHECK_EQ(r, 0, "paths setup");
+    static const char *bad[] = {
+        "a:b", "file:stream", "CON", "con.txt", "NUL", "COM1", "lpt9.txt",
+        "AUX", "PRN", "trailing.", "trailing ", "a/b.", "a/b ", "a?b",
+        "a*b", "a\"b", "a<b", "a>b", "a|b", "CLOCK$", "clock$.txt",
+        "C:foo", "a//b", "./a", "../a", "/abs"
+    };
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++)
+        CHECK_EQ(asmzip_entry_begin(W, bad[i], strlen(bad[i]), NULL), ASMZIP_ERR_PATH, bad[i]);
+    CHECK_EQ(add_entry("good.txt", "ok", 2, 0, 0), 0, "paths good");
+    CHECK_EQ(asmzip_writer_done(W), 0, "paths done");
+    static const char *rbad[] = {"con.txt.", "nul.txt.", "a:b/c.d?", "trail.  ", "com1.x? "};
+    static uint8_t z[1 << 20];
+    for (size_t i = 0; i < sizeof rbad / sizeof rbad[0]; i++) {
+        memcpy(z, out_mem.buf, out_mem.len);
+        size_t zlen = out_mem.len;
+        cd_loc loc;
+        CHECK_EQ(cd_record(z, zlen, 0, &loc), 0, "paths cd");
+        if (strlen(rbad[i]) != loc.name_len) continue;
+        memcpy(z + loc.pos + 46, rbad[i], loc.name_len);
+        memcpy(z + 30, rbad[i], loc.name_len);
+        memio m = {z, sizeof z, zlen, 0};
+        asmzip_io io;
+        CHECK_EQ(reader_setup(&io, &m, NULL), 0, "paths reader");
+        CHECK_EQ(asmzip_entry_open(R, 0), ASMZIP_ERR_PATH, rbad[i]);
+    }
+    printf("ok security paths\n");
+}
+
+static void test_security_overlap(void) {
+    int r = writer_setup(1, 0, ASMZIP_METHOD_STORE);
+    CHECK_EQ(r, 0, "ov2 setup");
+    CHECK_EQ(add_entry("same.txt", "aaaa", 4, 0, 0), 0, "ov2 e0");
+    CHECK_EQ(add_entry("same.txt", "bbbbbb", 6, 0, 0), 0, "ov2 e1");
+    CHECK_EQ(add_entry("other.txt", "cccccccc", 8, 0, 0), 0, "ov2 e2");
+    CHECK_EQ(asmzip_writer_done(W), 0, "ov2 done");
+    static uint8_t z[1 << 20];
+    memcpy(z, out_mem.buf, out_mem.len);
+    size_t zlen = out_mem.len;
+    cd_loc l0, l1;
+    CHECK_EQ(cd_record(z, zlen, 0, &l0), 0, "ov2 cd0");
+    CHECK_EQ(cd_record(z, zlen, 1, &l1), 0, "ov2 cd1");
+    wr32(z + l1.pos + 42, rd32(z + l0.pos + 42));
+    memio m = {z, sizeof z, zlen, 0};
+    asmzip_io io;
+    CHECK_EQ(reader_setup(&io, &m, NULL), 0, "ov2 reader");
+    CHECK_EQ(asmzip_entry_open(R, 0), ASMZIP_ERR_OVERLAP, "ov2 open 0");
+    CHECK_EQ(asmzip_entry_open(R, 1), ASMZIP_ERR_OVERLAP, "ov2 open 1");
+    CHECK_EQ(asmzip_entry_open(R, 2), 0, "ov2 open 2");
+    uint8_t out[16];
+    size_t n = 0;
+    CHECK_EQ(read_all(R, out, sizeof out, &n), ASMZIP_DONE, "ov2 read 2");
+    CHECK_EQ(n, 8, "ov2 size");
+    CHECK(memcmp(out, "cccccccc", 8) == 0, "ov2 data");
+    CHECK_EQ(asmzip_entry_close(R), 0, "ov2 close");
+    CHECK_EQ(asmzip_entry_open(R, 0), ASMZIP_ERR_OVERLAP, "ov2 open 0 again");
+    printf("ok security overlap\n");
+}
+
 static void test_external_archives(void) {
     static uint8_t buf[1 << 20];
     int r;
@@ -595,6 +750,9 @@ int main(void) {
     test_writer_errors();
     test_reader_mutations();
     test_file_helpers();
+    test_security_fread();
+    test_security_paths();
+    test_security_overlap();
     test_external_archives();
     if (failures) { printf("%d FAILURES\n", failures); return 1; }
     printf("all tests passed\n");

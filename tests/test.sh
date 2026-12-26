@@ -73,6 +73,26 @@ say "== unit tests ($TARGET) =="
     -o "$BIN" "$ROOT/tests/test_asmzip.c" "$ASMZIP_LIB"
 (cd "$WORK" && "$BIN")
 
+say "== example unzip validation =="
+EX_BIN="$OUT/unzip_example"
+"$CC" ${CFLAGS:-} $TARGET_FLAGS -Wall -Wextra -I"$ROOT/src" \
+    -o "$EX_BIN" "$ROOT/examples/unzip.c" "$ASMZIP_LIB"
+EX_WORK="$OUT/example_test"
+rm -rf "$EX_WORK"
+mkdir -p "$EX_WORK/dest"
+(
+    cd "$EX_WORK/dest"
+    python3 -c "import zipfile; z=zipfile.ZipFile('../evil.zip','w'); z.writestr('../evil_dir/x.txt','X'); z.close()"
+    if "$EX_BIN" ../evil.zip >/dev/null 2>&1; then
+        echo "example accepted an unsafe entry" >&2
+        exit 1
+    fi
+    [ ! -e "$EX_WORK/evil_dir" ]
+    python3 -c "import zipfile; z=zipfile.ZipFile('../good.zip','w'); z.writestr('sub/ok.txt','OK'); z.close()"
+    "$EX_BIN" ../good.zip >/dev/null
+    [ "$(cat sub/ok.txt)" = "OK" ]
+)
+
 if [ "$FUZZ" -gt 0 ]; then
     say "== fuzz ($FUZZ iterations) =="
     FUZZ_BIN="$OUT/fuzz_reader"

@@ -100,6 +100,20 @@ if errorlevel 1 exit /b 1
 "%WORK%\test_asmzip.exe"
 if errorlevel 1 exit /b 1
 
+echo == example unzip ==
+if /i "%CC_STYLE%"=="cl" (
+    "%CC_PATH%" /nologo /O2 /std:c11 /W3 /I"%ROOT%\src" "%ROOT%\examples\unzip.c" "%ASMZIP_LIB_PATH%" /Fe:"%WORK%\unzip_example.exe"
+) else (
+    "%CC_PATH%" %CC_EXTRA% -O2 -std=c11 -Wall -Wextra -I"%ROOT%\src" -o "%WORK%\unzip_example.exe" "%ROOT%\examples\unzip.c" "%ASMZIP_LIB_PATH%"
+)
+if errorlevel 1 exit /b 1
+mkdir "%WORK%\example_work"
+cd /d "%WORK%\example_work"
+..\unzip_example.exe ..\asmzip_file_test.zip >nul
+if errorlevel 1 exit /b 1
+if not exist from_file.bin exit /b 1
+cd /d "%WORK%"
+
 if "%FUZZ%"=="0" goto after_fuzz
 echo == fuzz (%FUZZ% iterations) ==
 if /i "%CC_STYLE%"=="cl" (
