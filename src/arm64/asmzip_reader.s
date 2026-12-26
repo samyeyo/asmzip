@@ -1098,12 +1098,12 @@ r_overlap_build:
     mov x1, x23
     bl r_locate
     cmp x0, #0
-    b.lt .Lob_ret
+    b.lt .Lob_fail
     mov x1, x0
     mov x0, x19
     mov x2, #0
     bl r_parse
-    cbnz w0, .Lob_ret
+    cbnz w0, .Lob_fail
     LDR64 x10, x19, R_CUR_LOCAL_OFFSET
     LDR64 x11, x19, R_CUR_DATA_OFFSET
     LDR64 x12, x19, R_CUR_COMP_SIZE
@@ -1190,7 +1190,9 @@ r_overlap_build:
     b .Lob_ret
 .Lob_limit:
     mov w0, #-7
-    b .Lob_ret
+.Lob_fail:
+    sxtw x9, w0
+    STR64 x9, x19, R_OVERLAP_DONE
 .Lob_ret:
     ldr x25, [sp, #8]
     ldp x23, x24, [sp, #48]
@@ -1244,7 +1246,12 @@ SYM(asmzip_entry_open):
     b.eq .Leo_symlink
     # overlap check: built once per archive
     LDR64 x9, x19, R_OVERLAP_DONE
-    cbnz x9, .Leo_ov_ready
+    cbz x9, .Leo_ov_build
+    cmp x9, #1
+    b.eq .Leo_ov_ready
+    mov w0, w9
+    b .Leo_ret
+.Leo_ov_build:
     mov x0, x19
     bl r_overlap_build
     cbnz w0, .Leo_ret

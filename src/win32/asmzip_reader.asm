@@ -1723,7 +1723,7 @@ Lob_fill:
     call _r_locate
     add esp, 12
     test edx, edx
-    js Lob_ret
+    js Lob_fail
     push 0
     push edx
     push eax
@@ -1731,7 +1731,7 @@ Lob_fill:
     call _r_parse
     add esp, 16
     test eax, eax
-    jnz Lob_ret
+    jnz Lob_fail
     mov eax, dword ptr [ebp - 16 - OB_I]
     lea eax, [eax + eax*2]
     shl eax, 3
@@ -1875,6 +1875,9 @@ Lob_mark_done:
     jmp Lob_ret
 Lob_limit:
     mov eax, -7
+Lob_fail:
+    mov dword ptr [ebx + R_OVERLAP_DONE], eax
+    mov dword ptr [ebx + R_OVERLAP_DONE + 4], 0
 Lob_ret:
     mov ebx, dword ptr [ebp - 4]
     mov esi, dword ptr [ebp - 8]
@@ -1945,10 +1948,15 @@ Leo_utf8_ok:
     cmp eax, 0A000h
     je Leo_symlink
         ; overlap check: built once per archive
-    cmp dword ptr [ebx + R_OVERLAP_DONE], 0
-    jne Leo_ov_ready
-    cmp dword ptr [ebx + R_OVERLAP_DONE + 4], 0
-    jne Leo_ov_ready
+    mov ecx, dword ptr [ebx + R_OVERLAP_DONE]
+    mov edx, dword ptr [ebx + R_OVERLAP_DONE + 4]
+    or edx, ecx
+    jz Leo_ov_build
+    cmp ecx, 1
+    je Leo_ov_ready
+    mov eax, ecx
+    jmp Leo_ret
+Leo_ov_build:
     push ebx
     call _r_overlap_build
     add esp, 4

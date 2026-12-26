@@ -1127,13 +1127,13 @@ r_overlap_build:
     mov rsi, r14
     call r_locate
     test rax, rax
-    js .Lob_ret
+    js .Lob_fail
     mov rsi, rax
     mov rdi, rbx
     xor edx, edx
     call r_parse
     test eax, eax
-    jnz .Lob_ret
+    jnz .Lob_fail
     lea r9, [r14 + r14*2]
     shl r9, 3
     add r9, r13
@@ -1225,6 +1225,9 @@ r_overlap_build:
     jmp .Lob_ret
 .Lob_limit:
     mov eax, -7
+.Lob_fail:
+    movsxd rax, eax
+    mov qword ptr [rbx + R_OVERLAP_DONE], rax
 .Lob_ret:
     add rsp, 24
     pop r15
@@ -1285,8 +1288,13 @@ asmzip_entry_open:
     cmp eax, 0xA000
     je .Leo_symlink
     # overlap check: built once per archive
-    cmp qword ptr [rbx + R_OVERLAP_DONE], 0
-    jne .Leo_ov_ready
+    mov rax, qword ptr [rbx + R_OVERLAP_DONE]
+    test rax, rax
+    jz .Leo_ov_build
+    cmp rax, 1
+    je .Leo_ov_ready
+    jmp .Leo_ret
+.Leo_ov_build:
     mov rdi, rbx
     call r_overlap_build
     test eax, eax

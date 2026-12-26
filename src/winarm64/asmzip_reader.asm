@@ -1099,12 +1099,12 @@ Lob_fill
         mov x1, x22
         bl r_locate
         cmp x0, #0
-        blt Lob_ret
+        blt Lob_fail
         mov x1, x0
         mov x0, x19
         mov x2, #0
         bl r_parse
-        cbnz w0, Lob_ret
+        cbnz w0, Lob_fail
         add x9, x22, x22, lsl #1
         lsl x9, x9, #3
         add x9, x21, x9
@@ -1199,7 +1199,9 @@ Lob_mark_done
         b Lob_ret
 Lob_limit
         mov w0, #-7
-        b Lob_ret
+Lob_fail
+        sxtw x9, w0
+        STR64 x9, x19, R_OVERLAP_DONE
 Lob_ret
         ldp x25, x26, [sp, #64]
         ldp x23, x24, [sp, #48]
@@ -1252,7 +1254,12 @@ Leo_utf8_ok
         beq Leo_symlink
 ;   # overlap check: built once per archive
         LDR64 x9, x19, R_OVERLAP_DONE
-        cbnz x9, Leo_ov_ready
+        cbz x9, Leo_ov_build
+        cmp x9, #1
+        beq Leo_ov_ready
+        mov w0, w9
+        b Leo_ret
+Leo_ov_build
         mov x0, x19
         bl r_overlap_build
         cbnz w0, Leo_ret
