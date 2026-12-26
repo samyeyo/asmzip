@@ -328,7 +328,10 @@ The writer copies each name into its own buffer. Names must be safe:
 - use relative paths with `/` as the separator;
 - do not start with `/`;
 - do not use `..`, `.`, drive letters, or backslashes;
-- do not use empty parts such as `a//b`.
+- do not use empty parts such as `a//b`;
+- do not use colons, Windows invalid characters `" < > | ? *`, parts ending in
+  a dot or space, or Windows reserved names such as `CON`, `NUL`, `COM1`, or
+  `LPT9.txt`;
 
 The writer rejects bad names and symlink entries with `ASMZIP_ERR_PATH` or
 `ASMZIP_ERR_SYMLINK`.
@@ -497,9 +500,11 @@ if (r) fprintf(stderr, "extract failed: %d\n", r);
 - `index` is the entry number from `0` to `asmzip_reader_count() - 1`.
 - Create the parent folder yourself. The helper does not create folders.
 - Do not use it for folder entries. It returns `ASMZIP_ERR_ARG`.
-- It does not follow symlinks. A symlink target returns
-  `ASMZIP_ERR_SYMLINK`.
-- On error, it removes the partial output file.
+- It checks the entry before it touches the file system.
+- It does not follow symlinks in a parent folder or at the output path. A
+  symlink returns `ASMZIP_ERR_SYMLINK`.
+- It writes a temporary file and replaces the output only when extraction
+  succeeds. A pre-existing file is preserved when extraction fails.
 - It opens the output file and closes the entry when done.
 
 A full extractor that creates folders is in

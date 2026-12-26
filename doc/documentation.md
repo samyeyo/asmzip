@@ -111,6 +111,11 @@ it opens the entry. A valid name:
 - is valid UTF-8;
 - is a relative path with `/` as the folder separator;
 - has no leading `/`, backslash, or drive letter (`C:...`);
+- has no colon `:` (this also blocks Windows alternate data streams such as `file:stream`);
+- has no Windows invalid characters `"`, `<`, `>`, `|`, `?`, `*`;
+- has no part that ends in `.` or space;
+- has no Windows reserved device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`,
+  `LPT1`-`LPT9`, `CLOCK$`, case-insensitive, with or without an extension);
 - has no empty part (`a//b`), `.` part (`a/./b`), or `..` part (`a/../b`);
 - has no control characters.
 
@@ -377,7 +382,10 @@ the size fields. Returns `0` on success, `ASMZIP_ERR_STATE` if an entry is
 already open, or:
 
 - `ASMZIP_ERR_PATH` or `ASMZIP_ERR_SYMLINK` for an unsafe name or a symlink;
-- `ASMZIP_ERR_OVERLAP` if the entry data overlaps another entry;
+- `ASMZIP_ERR_OVERLAP` if the entry data overlaps another entry. The overlap
+  table is built once per reader on the first open (O(n log n) time) with a
+  fixed table of up to 1,048,576 entries, so later opens are O(1). If a
+  custom `max_entries` is above that cap, open returns `ASMZIP_ERR_LIMIT`;
 - `ASMZIP_ERR_FORMAT` if the local header does not match the directory
   record, or for a stored entry with unequal sizes;
 - `ASMZIP_ERR_OFFSET` if the local header or data is outside the archive or
@@ -457,14 +465,22 @@ call them, the linker does not pull them in. They do not create folders. See
 Extract entry `index` to the file `fs_path`. `mem` is an initialised reader.
 
 - The reader must be idle (no open entry).
-- The parent folder must exist. Folder entries fail with `ASMZIP_ERR_ARG`.
-- The helper does not follow a symlink at `fs_path`. If the path is a
-  symlink, it returns `ASMZIP_ERR_SYMLINK`.
-- On any error after the file opens, the helper closes and removes the
-  partial output file.
-- It opens the entry, reads all data, checks CRC and size, closes the entry,
-  and closes the file.
+- It validates the entry with `asmzip_entry_open` before it touches the file
+  system. If the entry is rejected, the file system is not changed.
+- The parent folder must exist and every parent component must be a real
+  folder. The helper does not follow symlinked parent folders (or Windows
+  reparse points). A symlinked parent returns `ASMZIP_ERR_SYMLINK`.
+- The final path must not be an existing symlink, reparse point, or folder.
+  A symlink returns `ASMZIP_ERR_SYMLINK`.
+- The helper writes a temporary file in the same folder and replaces
+  `fs_path` only after the data, CRC-32, and size are all valid. On any
+  rejection or failure, a pre-existing file at `fs_path` is not truncated,
+  changed, or removed.
+- Folder entries fail with `ASMZIP_ERR_ARG`.
 - On success it returns `0`.
+- `fs_path` must be a relative path on Windows (no drive letter or leading
+  separator). On Unix an absolute path is allowed. Backslashes in `fs_path`
+  are converted to `/` before the path check.
 
 Links the file in `asmzip_file.o`.
 
@@ -499,11 +515,15 @@ Listing with `asmzip_reader_entry` does not check path safety or symlinks. The
 reader rejects those entries when you call `asmzip_entry_open` or
 `asmzip_entry_fread`. It checks the CRC-32 and sizes during extraction.
 
-The reader never writes files. Only `asmzip_entry_fread` writes one file, and
-it does not follow a symlink at the output path. Create folders and check
-final paths in your own code when you extract many entries. The limits stop
-accidental damage and simple zip bombs. They do not replace your own policy
-checks.
+The reader never writes files. Only `asmzip_entry_fread` writes one file. It
+validates the entry first, rejects symlinked parent folders and reparse
+points, rejects a symlink at the output path, and replaces the target only
+after a complete successful extraction. A pre-existing target file stays
+untouched on any rejection or failure. `examples/unzip.c` validates each
+entry before it creates any directory, and creates parent folders without
+following symlinks. Create folders and check final paths in your own code
+when you extract many entries. The limits stop accidental damage and simple
+zip bombs. They do not replace your own policy checks.
 
 ## ZIP64
 
