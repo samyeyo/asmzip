@@ -69,6 +69,15 @@ asmzip_entry_fread:
     push r13
     push r14
     push r15
+        ; probe stack pages before allocating the large frame (Windows guard pages)
+    mov rax, rsp
+    mov r11, rsp
+    sub r11, F_SIZE
+Lfr_probe:
+    sub rax, 4096
+    mov byte ptr [rax], 0
+    cmp rax, r11
+    ja Lfr_probe
     sub rsp, F_SIZE
     test rcx, rcx
     jz Lfr_arg

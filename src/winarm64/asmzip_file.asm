@@ -63,6 +63,15 @@ asmzip_entry_fread
         EXPORT asmzip_entry_fread
         cbz x0, Lfr_arg_nopop
         cbz x2, Lfr_arg_nopop
+        ; probe stack pages before allocating the large frame (Windows guard pages)
+        mov x9, sp
+        MOV64 x10, 0x14000
+        sub x10, x9, x10
+Lfr_probe
+        sub x9, x9, #4096
+        str wzr, [x9]
+        cmp x9, x10
+        b.hi Lfr_probe
         sub sp, sp, #16, lsl #12
         sub sp, sp, #4, lsl #12
         stp x29, x30, [sp]

@@ -63,6 +63,15 @@ _asmzip_entry_fread:
     push ebp
     mov ebp, esp
     and esp, -16
+        ; probe stack pages before allocating the large frame (Windows guard pages)
+    mov eax, esp
+    mov ecx, esp
+    sub ecx, 73856 + 16
+Lfr_probe:
+    sub eax, 4096
+    mov byte ptr [eax], 0
+    cmp eax, ecx
+    ja Lfr_probe
     sub esp, 73856 + 16
     mov dword ptr [ebp - 4], ebx
     mov dword ptr [ebp - 8], esi

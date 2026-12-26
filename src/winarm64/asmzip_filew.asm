@@ -133,6 +133,15 @@ asmzip_entry_fwrite
         cbz x0, Lfw_arg_nopop
         cbz x1, Lfw_arg_nopop
         cbz x2, Lfw_arg_nopop
+        ; probe stack pages before allocating the large frame (Windows guard pages)
+        mov x9, sp
+        MOV64 x10, 0x4080
+        sub x10, x9, x10
+Lfw_probe
+        sub x9, x9, #4096
+        str wzr, [x9]
+        cmp x9, x10
+        b.hi Lfw_probe
         sub sp, sp, #4, lsl #12
         sub sp, sp, #128
         stp x29, x30, [sp]

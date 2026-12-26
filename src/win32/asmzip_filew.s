@@ -125,7 +125,22 @@ FSIZE unix_to_dos
 GLBL asmzip_entry_fwrite
 # -----| add a regular file as an entry with Windows file API
 DEF asmzip_entry_fwrite
-    ENTER 16448
+    push ebp
+    mov ebp, esp
+    and esp, -16
+    # probe stack pages before allocating the large frame (Windows guard pages)
+    mov eax, esp
+    mov ecx, esp
+    sub ecx, 16448 + 16
+.Lfw_probe:
+    sub eax, 4096
+    mov byte ptr [eax], 0
+    cmp eax, ecx
+    ja .Lfw_probe
+    sub esp, 16448 + 16
+    mov dword ptr [ebp - 4], ebx
+    mov dword ptr [ebp - 8], esi
+    mov dword ptr [ebp - 12], edi
     mov esi, dword ptr [ebp + 8]
     test esi, esi
     jz .Lfw_arg
