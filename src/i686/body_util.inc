@@ -250,6 +250,14 @@ DEF po_part_ok
     inc ecx
     jmp .Lpp_find_dot
 .Lpp_base_done:
+.Lpp_trim:
+    test ecx, ecx
+    jz .Lpp_good
+    cmp byte ptr [esi + ecx - 1], ' '
+    jne .Lpp_base_check
+    dec ecx
+    jmp .Lpp_trim
+.Lpp_base_check:
     cmp ecx, 3
     jne .Lpp_chk4
     movzx eax, byte ptr [esi]
@@ -316,7 +324,7 @@ DEF po_part_ok
     jmp .Lpp_good
 .Lpp_chk6:
     cmp ecx, 6
-    jne .Lpp_good
+    jne .Lpp_chk7
     movzx eax, byte ptr [esi]
     or eax, 0x20
     cmp al, 'c'
@@ -324,7 +332,25 @@ DEF po_part_ok
     movzx eax, byte ptr [esi + 1]
     or eax, 0x20
     cmp al, 'l'
+    je .Lpp_clock
+    cmp al, 'o'
     jne .Lpp_good
+    movzx eax, byte ptr [esi + 2]
+    or eax, 0x20
+    cmp al, 'n'
+    jne .Lpp_good
+    movzx eax, byte ptr [esi + 3]
+    or eax, 0x20
+    cmp al, 'i'
+    jne .Lpp_good
+    movzx eax, byte ptr [esi + 4]
+    or eax, 0x20
+    cmp al, 'n'
+    jne .Lpp_good
+    cmp byte ptr [esi + 5], '$'
+    je .Lpp_bad
+    jmp .Lpp_good
+.Lpp_clock:
     movzx eax, byte ptr [esi + 2]
     or eax, 0x20
     cmp al, 'o'
@@ -338,6 +364,36 @@ DEF po_part_ok
     cmp al, 'k'
     jne .Lpp_good
     cmp byte ptr [esi + 5], '$'
+    je .Lpp_bad
+    jmp .Lpp_good
+.Lpp_chk7:
+    cmp ecx, 7
+    jne .Lpp_good
+    movzx eax, byte ptr [esi]
+    or eax, 0x20
+    cmp al, 'c'
+    jne .Lpp_good
+    movzx eax, byte ptr [esi + 1]
+    or eax, 0x20
+    cmp al, 'o'
+    jne .Lpp_good
+    movzx eax, byte ptr [esi + 2]
+    or eax, 0x20
+    cmp al, 'n'
+    jne .Lpp_good
+    movzx eax, byte ptr [esi + 3]
+    or eax, 0x20
+    cmp al, 'o'
+    jne .Lpp_good
+    movzx eax, byte ptr [esi + 4]
+    or eax, 0x20
+    cmp al, 'u'
+    jne .Lpp_good
+    movzx eax, byte ptr [esi + 5]
+    or eax, 0x20
+    cmp al, 't'
+    jne .Lpp_good
+    cmp byte ptr [esi + 6], '$'
     je .Lpp_bad
 .Lpp_good:
     mov eax, 1

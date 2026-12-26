@@ -114,8 +114,9 @@ it opens the entry. A valid name:
 - has no colon `:` (this also blocks Windows alternate data streams such as `file:stream`);
 - has no Windows invalid characters `"`, `<`, `>`, `|`, `?`, `*`;
 - has no part that ends in `.` or space;
-- has no Windows reserved device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`,
-  `LPT1`-`LPT9`, `CLOCK$`, case-insensitive, with or without an extension);
+- has no Windows reserved device name (`CON`, `PRN`, `AUX`, `NUL`, `CONIN$`,
+  `CONOUT$`, `CLOCK$`, `COM1`-`COM9`, `LPT1`-`LPT9`, case-insensitive, with or
+  without an extension, including spaces before the extension);
 - has no empty part (`a//b`), `.` part (`a/./b`), or `..` part (`a/../b`);
 - has no control characters.
 

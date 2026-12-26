@@ -229,6 +229,15 @@ Lpp_find_dot
         add x5, x5, #1
         b Lpp_find_dot
 Lpp_base_done
+Lpp_trim
+        cbz x5, Lpp_good
+        sub x4, x5, #1
+        ldrb w2, [x0, x4]
+        cmp w2, #0x20
+        bne Lpp_base_check
+        sub x5, x5, #1
+        b Lpp_trim
+Lpp_base_check
         cmp x5, #3
         bne Lpp_chk4
         ldrb w2, [x0]
@@ -268,9 +277,82 @@ Lpp_try_nul
 Lpp_chk4
         cmp x5, #4
         bne Lpp_chk6
-        ldrb w6, [x0, #3]
-        cmp w6, #0x31
-        blo Lpp_good
+        cmp x5, #6
+        bne Lpp_chk7
+        ldrb w2, [x0]
+        orr w2, w2, #0x20
+        cmp w2, #0x63
+        bne Lpp_good
+        ldrb w2, [x0, #1]
+        orr w2, w2, #0x20
+        cmp w2, #0x6c
+        beq Lpp_clock
+        cmp w2, #0x6f
+        bne Lpp_good
+        ldrb w2, [x0, #2]
+        orr w2, w2, #0x20
+        cmp w2, #0x6e
+        bne Lpp_good
+        ldrb w2, [x0, #3]
+        orr w2, w2, #0x20
+        cmp w2, #0x69
+        bne Lpp_good
+        ldrb w2, [x0, #4]
+        orr w2, w2, #0x20
+        cmp w2, #0x6e
+        bne Lpp_good
+        ldrb w2, [x0, #5]
+        cmp w2, #0x24
+        beq Lpp_bad
+        b Lpp_good
+Lpp_clock
+        ldrb w2, [x0, #2]
+        orr w2, w2, #0x20
+        cmp w2, #0x6f
+        bne Lpp_good
+        ldrb w2, [x0, #3]
+        orr w2, w2, #0x20
+        cmp w2, #0x63
+        bne Lpp_good
+        ldrb w2, [x0, #4]
+        orr w2, w2, #0x20
+        cmp w2, #0x6b
+        bne Lpp_good
+        ldrb w2, [x0, #5]
+        cmp w2, #0x24
+        beq Lpp_bad
+        b Lpp_good
+Lpp_chk7
+        cmp x5, #7
+        bne Lpp_good
+        ldrb w2, [x0]
+        orr w2, w2, #0x20
+        cmp w2, #0x63
+        bne Lpp_good
+        ldrb w2, [x0, #1]
+        orr w2, w2, #0x20
+        cmp w2, #0x6f
+        bne Lpp_good
+        ldrb w2, [x0, #2]
+        orr w2, w2, #0x20
+        cmp w2, #0x6e
+        bne Lpp_good
+        ldrb w2, [x0, #3]
+        orr w2, w2, #0x20
+        cmp w2, #0x6f
+        bne Lpp_good
+        ldrb w2, [x0, #4]
+        orr w2, w2, #0x20
+        cmp w2, #0x75
+        bne Lpp_good
+        ldrb w2, [x0, #5]
+        orr w2, w2, #0x20
+        cmp w2, #0x74
+        bne Lpp_good
+        ldrb w2, [x0, #6]
+        cmp w2, #0x24
+        beq Lpp_bad
+Lpp_good
         cmp w6, #0x39
         bhi Lpp_good
         ldrb w2, [x0]

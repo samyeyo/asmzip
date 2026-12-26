@@ -131,6 +131,15 @@ po_part_ok:
     add x5, x5, #1
     b .Lpp_find_dot
 .Lpp_base_done:
+.Lpp_trim:
+    cbz x5, .Lpp_good
+    sub x3, x5, #1
+    ldrb w2, [x0, x3]
+    cmp w2, #0x20
+    b.ne .Lpp_base_check
+    sub x5, x5, #1
+    b .Lpp_trim
+.Lpp_base_check:
     LOAD_ADDR x6, po_names
 .Lpp_next_name:
     ldrb w7, [x6]
@@ -193,7 +202,10 @@ SYM(po_names):
     .byte 4,108,112,116,52,0,0,0,4,108,112,116,53,0,0,0
     .byte 4,108,112,116,54,0,0,0,4,108,112,116,55,0,0,0
     .byte 4,108,112,116,56,0,0,0,4,108,112,116,57,0,0,0
-    .byte 6,99,108,111,99,107,36,0,0,0,0,0,0,0,0,0
+    .byte 6,99,108,111,99,107,36,0
+    .byte 6,99,111,110,105,110,36,0
+    .byte 7,99,111,110,111,117,116,36
+    .byte 0,0,0,0,0,0,0,0
 SIZE_OBJ(po_names)
 
 CONST_SECTION
