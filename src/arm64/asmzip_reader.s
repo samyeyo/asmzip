@@ -1031,118 +1031,45 @@ SIZE_FUNC(asmzip_reader_entry)
 
 .p2align 2
 TYPE_FUNC(r_check_overlap)
-# -----| reject entries whose footprints overlap
-# x0 = reader, x1 = chosen index, x2 = chosen start, x3 = chosen end
-r_check_overlap:
-    stp x29, x30, [sp, #-80]!
-    stp x19, x20, [sp, #16]
-    stp x21, x22, [sp, #32]
-    stp x23, x24, [sp, #48]
-    stp x25, x26, [sp, #64]
-    mov x19, x0
-    mov x20, x1
-    mov x21, x2
-    mov x22, x3
-    mov x23, #0
-.Lco_loop:
-    LDR64 x9, x19, R_ENTRY_COUNT
-    cmp x23, x9
-    b.hs .Lco_ok
-    cmp x23, x20
-    b.eq .Lco_next
-    mov x0, x19
-    mov x1, x23
-    bl r_locate
-    cmp x0, #0
-    b.lt .Lco_ret
-    mov x1, x0
-    mov x0, x19
-    mov x2, #0
-    bl r_parse
-    cbnz w0, .Lco_ret
-    LDR64 x24, x19, R_CUR_LOCAL_OFFSET
-    LDR64 x25, x19, R_CUR_DATA_OFFSET
-    LDR64 x9, x19, R_CUR_COMP_SIZE
-    add x25, x25, x9
-    cmp x21, x25
-    b.hs .Lco_next
-    cmp x24, x22
-    b.hs .Lco_next
-    mov w0, #-10
-    b .Lco_ret
-.Lco_next:
-    add x23, x23, #1
-    b .Lco_loop
-.Lco_ok:
-    mov w0, #0
-.Lco_ret:
-    ldp x25, x26, [sp, #64]
-    ldp x23, x24, [sp, #48]
-    ldp x21, x22, [sp, #32]
-    ldp x19, x20, [sp, #16]
-    ldp x29, x30, [sp], #80
-    ret
-SIZE_FUNC(r_check_overlap)
-
-.p2align 2
-TYPE_FUNC(r_ov_sift_down)
 # -----| sift down one entry in the overlap max-heap
-# x0 = table base, x1 = root, x2 = count
+# x0 = table base, x1 = root index, x2 = count
 r_ov_sift_down:
-    stp x29, x30, [sp, #-48]!
-    stp x19, x20, [sp, #16]
-    stp x21, x22, [sp, #32]
-    mov x19, x0
-    mov x20, x1
-    mov x21, x2
+    add x3, x1, x1, lsl #1
+    add x3, x0, x3, lsl #3
+    mov x4, x1
 .Lsd_loop:
-    # child = root * 2 + 1
-    add x9, x20, x20
-    add x9, x9, #1
-    cmp x9, x21
-    b.hs .Lsd_done
-    # choose larger child by start value
-    add x10, x9, #1
-    cmp x10, x21
-    b.hs .Lsd_have_child
-    add x11, x9, x9, lsl #1
-    lsl x11, x11, #3
-    add x11, x19, x11
-    ldr x12, [x11]
-    ldr x13, [x11, #24]
-    cmp x12, x13
-    b.hs .Lsd_have_child
-    mov x9, x10
-.Lsd_have_child:
-    add x11, x9, x9, lsl #1
-    lsl x11, x11, #3
-    add x11, x19, x11
-    add x14, x20, x20, lsl #1
-    lsl x14, x14, #3
-    add x14, x19, x14
-    ldr x12, [x14]
-    ldr x13, [x11]
-    cmp x12, x13
-    b.hs .Lsd_done
-    # swap 24-byte records
-    ldr x4, [x14]
-    ldr x5, [x14, #8]
-    ldr x6, [x14, #16]
-    ldr x7, [x11]
-    ldr x8, [x11, #8]
-    ldr x22, [x11, #16]
-    str x7, [x14]
-    str x8, [x14, #8]
-    str x22, [x14, #16]
-    str x4, [x11]
-    str x5, [x11, #8]
-    str x6, [x11, #16]
-    mov x20, x9
+    add x5, x4, x4
+    add x5, x5, #1
+    cmp x5, x2
+    b.hs .Lsd_ret
+    add x6, x5, x5, lsl #1
+    add x6, x0, x6, lsl #3
+    add x8, x5, #1
+    cmp x8, x2
+    b.hs .Lsd_cmp
+    ldr x9, [x6]
+    ldr x10, [x6, #24]
+    cmp x9, x10
+    b.hs .Lsd_cmp
+    mov x5, x8
+    add x6, x6, #24
+.Lsd_cmp:
+    ldr x9, [x3]
+    ldr x10, [x6]
+    cmp x9, x10
+    b.hs .Lsd_ret
+    ldp x9, x10, [x3]
+    ldp x11, x12, [x6]
+    stp x11, x12, [x3]
+    stp x9, x10, [x6]
+    ldr x9, [x3, #16]
+    ldr x10, [x6, #16]
+    str x10, [x3, #16]
+    str x9, [x6, #16]
+    mov x4, x5
+    mov x3, x6
     b .Lsd_loop
-.Lsd_done:
-    ldp x21, x22, [sp, #32]
-    ldp x19, x20, [sp, #16]
-    ldp x29, x30, [sp], #48
+.Lsd_ret:
     ret
 SIZE_FUNC(r_ov_sift_down)
 
@@ -1151,23 +1078,24 @@ TYPE_FUNC(r_overlap_build)
 # -----| build sorted entry footprints and flag overlapping entries once
 # x0 = reader; returns 0 or negative status
 r_overlap_build:
-    stp x29, x30, [sp, #-80]!
+    str x30, [sp, #-64]!
     stp x19, x20, [sp, #16]
     stp x21, x22, [sp, #32]
     stp x23, x24, [sp, #48]
-    stp x25, x26, [sp, #64]
+    str x25, [sp, #8]
     mov x19, x0
     LDR64 x20, x19, R_ENTRY_COUNT
     MOV64 x9, OVERLAP_CAP
     cmp x20, x9
     b.hi .Lob_limit
     ADD_OFF x21, x19, R_OVERLAP_TABLE
-    mov x22, #0
+    mov x22, x21
+    mov x23, #0
 .Lob_fill:
-    cmp x22, x20
+    cmp x23, x20
     b.hs .Lob_filled
     mov x0, x19
-    mov x1, x22
+    mov x1, x23
     bl r_locate
     cmp x0, #0
     b.lt .Lob_ret
@@ -1176,20 +1104,17 @@ r_overlap_build:
     mov x2, #0
     bl r_parse
     cbnz w0, .Lob_ret
-    add x9, x22, x22, lsl #1
-    lsl x9, x9, #3
-    add x9, x21, x9
     LDR64 x10, x19, R_CUR_LOCAL_OFFSET
     LDR64 x11, x19, R_CUR_DATA_OFFSET
     LDR64 x12, x19, R_CUR_COMP_SIZE
     add x11, x11, x12
-    str x10, [x9]
-    str x11, [x9, #8]
-    str x22, [x9, #16]
-    add x22, x22, #1
+    str x10, [x22]
+    str x11, [x22, #8]
+    str x23, [x22, #16]
+    add x22, x22, #24
+    add x23, x23, #1
     b .Lob_fill
 .Lob_filled:
-    # build max heap
     lsr x22, x20, #1
 .Lob_heap:
     cbz x22, .Lob_heap_done
@@ -1200,35 +1125,27 @@ r_overlap_build:
     bl r_ov_sift_down
     b .Lob_heap
 .Lob_heap_done:
-    # extract sorted order
-    mov x23, x20
+    mov x22, x20
 .Lob_sort:
-    cmp x23, #1
+    cmp x22, #1
     b.ls .Lob_sorted
-    sub x23, x23, #1
-    # swap entry 0 and entry end
-    add x9, x23, x23, lsl #1
-    lsl x9, x9, #3
-    add x9, x21, x9
-    ldr x4, [x21]
-    ldr x5, [x21, #8]
-    ldr x6, [x21, #16]
-    ldr x7, [x9]
-    ldr x8, [x9, #8]
-    ldr x10, [x9, #16]
-    str x7, [x21]
-    str x8, [x21, #8]
-    str x10, [x21, #16]
-    str x4, [x9]
-    str x5, [x9, #8]
-    str x6, [x9, #16]
+    sub x22, x22, #1
+    add x9, x22, x22, lsl #1
+    add x9, x21, x9, lsl #3
+    ldp x4, x5, [x21]
+    ldp x6, x7, [x9]
+    stp x6, x7, [x21]
+    stp x4, x5, [x9]
+    ldr x4, [x21, #16]
+    ldr x5, [x9, #16]
+    str x5, [x21, #16]
+    str x4, [x9, #16]
     mov x0, x21
     mov x1, #0
-    mov x2, x23
+    mov x2, x22
     bl r_ov_sift_down
     b .Lob_sort
 .Lob_sorted:
-    # clear overlap flags for all entries
     ADD_OFF x23, x19, R_OVERLAP_FLAGS
     mov x22, #0
 .Lob_zero:
@@ -1247,8 +1164,7 @@ r_overlap_build:
     cmp x22, x20
     b.hs .Lob_mark_done
     add x9, x22, x22, lsl #1
-    lsl x9, x9, #3
-    add x9, x21, x9
+    add x9, x21, x9, lsl #3
     ldr x10, [x9]
     ldr x11, [x9, #8]
     ldr x12, [x9, #16]
@@ -1276,11 +1192,11 @@ r_overlap_build:
     mov w0, #-7
     b .Lob_ret
 .Lob_ret:
-    ldp x25, x26, [sp, #64]
+    ldr x25, [sp, #8]
     ldp x23, x24, [sp, #48]
     ldp x21, x22, [sp, #32]
     ldp x19, x20, [sp, #16]
-    ldp x29, x30, [sp], #80
+    ldr x30, [sp], #64
     ret
 SIZE_FUNC(r_overlap_build)
 

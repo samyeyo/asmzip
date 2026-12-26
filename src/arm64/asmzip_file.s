@@ -12,6 +12,7 @@
 #define SYS_UNLINKAT_N 472
 #define SYS_RENAMEAT_N 465
 #define SYS_READLINKAT_N 473
+#define SYS_MKDIRAT_N 475
 #define ELOOP_ERR 62
 #define AT_FDCWD -2
 #define O_DIR_FLAGS 0x1100100
@@ -24,6 +25,7 @@
 #define SYS_UNLINKAT_N 35
 #define SYS_RENAMEAT_N 38
 #define SYS_READLINKAT_N 78
+#define SYS_MKDIRAT_N 34
 #define ELOOP_ERR 40
 #define AT_FDCWD -100
 # O_DIRECTORY|O_NOFOLLOW|O_LARGEFILE|O_CLOEXEC (arm64 values)
@@ -88,7 +90,7 @@ SYM(asmzip_entry_fread):
     mov x20, x1
     mov x26, x2
     ADD_OFF x27, sp, FR_PATH
-    # reject directory entries
+    ADD_OFF x28, sp, FR_TMP
     mov x0, x19
     mov x1, x20
     ADD_OFF x2, sp, FR_INFO
@@ -96,12 +98,10 @@ SYM(asmzip_entry_fread):
     cbnz w0, .Lfr_ret
     ldrb w9, [sp, #(FR_INFO + INFO_ISDIR)]
     cbnz w9, .Lfr_arg
-    # validate the entry before any file-system change
     mov x0, x19
     mov x1, x20
     bl SYM(asmzip_entry_open)
     cbnz w0, .Lfr_ret
-    # copy fs_path to the stack buffer
     mov x9, #0
 .Lfr_copy:
     ldrb w10, [x26, x9]
@@ -113,8 +113,6 @@ SYM(asmzip_entry_fread):
     b .Lfr_copy
 .Lfr_copied:
     strb wzr, [x27, x9]
-    ADD_OFF x28, sp, FR_TMP
-    # absolute or relative path
     ldrb w10, [x27]
     cmp w10, #0x2f
     b.ne .Lfr_rel
@@ -124,7 +122,6 @@ SYM(asmzip_entry_fread):
     sub x1, x9, #1
     bl SYM(asmzip_path_ok)
     cbz w0, .Lfr_path_err
-    # put "/" in the temp buffer and open the root directory
     mov w10, #0x2f
     strb w10, [x28]
     strb wzr, [x28, #1]
@@ -134,7 +131,7 @@ SYM(asmzip_entry_fread):
     mov x3, #0
     SYS_CALL SYS_OPENAT_N
     cmp x0, #0
-    b.lt .Lfr_dir_fail_nodir
+    b.lt .Lfr_root_fail
     mov x21, x0
     mov x22, #1
     add x26, x27, #1
@@ -148,7 +145,6 @@ SYM(asmzip_entry_fread):
     mov x22, #0
     mov x26, x27
 .Lfr_split:
-    # find next '/' or NUL
     mov x11, x26
 .Lfr_find:
     ldrb w12, [x11]
@@ -167,7 +163,19 @@ SYM(asmzip_entry_fread):
     mov x3, #0
     SYS_CALL SYS_OPENAT_N
     cmp x0, #0
+    b.ge .Lfr_dir_ok
+    mov x0, x21
+    mov x1, x9
+    mov x2, #493
+    SYS_CALL SYS_MKDIRAT_N
+    mov x0, x21
+    mov x1, x9
+    MOV64 x2, O_DIR_FLAGS
+    mov x3, #0
+    SYS_CALL SYS_OPENAT_N
+    cmp x0, #0
     b.lt .Lfr_dir_fail
+.Lfr_dir_ok:
     mov x23, x0
     cbz x22, .Lfr_no_old_dir
     mov x0, x21
@@ -176,44 +184,42 @@ SYM(asmzip_entry_fread):
     mov x21, x23
     mov x22, #1
     b .Lfr_split
+.Lfr_dir_fail:
+    mov x0, x21
+    mov x1, x9
+    mov x2, x28
+    mov x3, #1
+    SYS_CALL SYS_READLINKAT_N
+    cmp x0, #0
+    b.ge .Lfr_symlink
+    mov w25, #-2
+    b .Lfr_close_dir_entry
 .Lfr_last:
     mov x24, x26
-    # reject a symlink at the final name
     mov x0, x21
     mov x1, x24
     mov x2, x28
     mov x3, #1
     SYS_CALL SYS_READLINKAT_N
     cmp x0, #0
-    b.ge .Lfr_final_symlink
-    # create a temporary file in the same directory
-    MOV64 x9, 0x5f70697a6d73612e
-    str x9, [x28]
-    MOV64 x9, 0x5f706d74
-    str w9, [x28, #8]
-    mov w26, #0x30
-.Lfr_tmp_try:
-    strb w26, [x28, #12]
-    strb wzr, [x28, #13]
+    b.ge .Lfr_symlink
+    LOAD_ADDR x9, file_tmpname
+    ldr x10, [x9]
+    ldr w11, [x9, #8]
+    str x10, [x28]
+    str w11, [x28, #8]
     mov x0, x21
     mov x1, x28
     MOV64 x2, O_TMP_FLAGS
     mov x3, #420
     SYS_CALL SYS_OPENAT_N
     cmp x0, #0
-    b.ge .Lfr_tmp_ok
-    mov x9, #-17
-    cmp x0, x9
-    b.ne .Lfr_tmp_fail
-    add w26, w26, #1
-    cmp w26, #0x3a
-    b.lt .Lfr_tmp_try
-    b .Lfr_tmp_fail
-.Lfr_tmp_ok:
+    b.lt .Lfr_tmp_fail
     mov x23, x0
+    ADD_OFF x27, sp, FR_BUF
 .Lfr_loop:
     mov x0, x19
-    ADD_OFF x1, sp, FR_BUF
+    mov x1, x27
     mov x2, #CHUNK
     ADD_OFF x3, sp, FR_PROD
     bl SYM(asmzip_entry_read)
@@ -223,8 +229,7 @@ SYM(asmzip_entry_fread):
     mov x26, #0
 .Lfr_write_loop:
     mov x0, x23
-    ADD_OFF x1, sp, FR_BUF
-    add x1, x1, x26
+    add x1, x27, x26
     sub x2, x20, x26
     SYS_CALL SYS_WRITE_N
     cmp x0, #0
@@ -251,14 +256,14 @@ SYM(asmzip_entry_fread):
     mov x3, x24
     SYS_CALL SYS_RENAMEAT_N
     cmp x0, #0
-    b.ge .Lfr_rename_ok
+    b.ge .Lfr_ok
     mov x0, x21
     mov x1, x28
     mov x2, #0
     SYS_CALL SYS_UNLINKAT_N
     mov w25, #-2
     b .Lfr_close_dir_entry
-.Lfr_rename_ok:
+.Lfr_ok:
     mov w25, #0
     b .Lfr_close_dir_entry
 .Lfr_read_err:
@@ -272,26 +277,12 @@ SYM(asmzip_entry_fread):
 .Lfr_tmp_fail:
     mov w25, #-2
     b .Lfr_close_dir_entry
-.Lfr_final_symlink:
+.Lfr_symlink:
     mov w25, #-9
     b .Lfr_close_dir_entry
-.Lfr_dir_fail_nodir:
+.Lfr_root_fail:
     mov w25, #-2
     b .Lfr_close_entry
-.Lfr_dir_fail:
-    # the open failed: check whether the failed component is a symlink
-    mov x0, x21
-    mov x1, x9
-    mov x2, x28
-    mov x3, #1
-    SYS_CALL SYS_READLINKAT_N
-    cmp x0, #0
-    b.ge .Lfr_dir_sym
-    mov w25, #-2
-    b .Lfr_close_dir_entry
-.Lfr_dir_sym:
-    mov w25, #-9
-    b .Lfr_close_dir_entry
 .Lfr_path_err:
     mov w25, #-8
     b .Lfr_close_entry
@@ -325,5 +316,15 @@ SIZE_FUNC(asmzip_entry_fread)
 #define FW_STAT 112
 #define FW_BUF 288
 
+
+CONST_SECTION
+
+.p2align 3
+.globl SYM(file_tmpname)
+HIDDEN(file_tmpname)
+TYPE_OBJ(file_tmpname)
+SYM(file_tmpname):
+    .asciz ".asmzip_tmp"
+SIZE_OBJ(file_tmpname)
 
 GNU_STACK_NOTE
