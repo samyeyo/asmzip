@@ -9,28 +9,32 @@
 .equ GENERIC_READ,   0x80000000
 .equ GENERIC_WRITE,  0x40000000
 .equ FILE_SHARE_ALL, 0x7
+.equ CREATE_NEW,     1
 .equ CREATE_ALWAYS,  2
 .equ OPEN_EXISTING,  3
 .equ FILE_ATTRIBUTE_NORMAL, 0x80
 .equ INVALID_FILE_ATTRIBUTES, -1
 .equ FILE_ATTRIBUTE_DIRECTORY, 0x10
 .equ FILE_ATTRIBUTE_REPARSE_POINT, 0x400
+.equ MOVEFILE_REPLACE_EXISTING, 0x1
+.equ MOVEFILE_WRITE_THROUGH, 0x8
 .equ CHUNK,          65536
 
-# stack frame offsets (after 8 pushes and sub rsp, 65736)
+# stack frame offsets (after 8 pushes and sub rsp, 73992)
 .equ F_INFO,     64
 .equ F_PRODUCED, 128
 .equ F_STATUS,   136
 .equ F_OFF,      140
 .equ F_HANDLE,   144
 .equ F_WRITTEN,  152
-.equ F_EO,       160
-.equ F_FT,       184
-.equ F_BUF,      192
-.equ F_SIZE,     65736
+.equ F_LASTSEP,  160
+.equ F_TMPCNT,   164
+.equ F_PATH,     192
+.equ F_TMP,      4288
+.equ F_BUF,      8384
+.equ F_SIZE,     73992
 
 .text
-
 
 .globl asmzip_entry_fread
 # -----| extract one entry to a file with Windows file API
@@ -49,8 +53,8 @@ asmzip_entry_fread:
     test r8, r8
     jz .Lfr_arg
     mov rbx, rcx
-    mov rbp, r8
     mov r12, rdx
+    mov rbp, r8
     # reject directory entries
     mov rcx, rbx
     mov rdx, r12
@@ -60,32 +64,113 @@ asmzip_entry_fread:
     jnz .Lfr_ret
     cmp byte ptr [rsp + F_INFO + INFO_ISDIR], 0
     jne .Lfr_arg
-    # reject existing symlink/reparse point and directory
-    mov rcx, rbp
-    call GetFileAttributesA
-    cmp eax, INVALID_FILE_ATTRIBUTES
-    je .Lfr_attrs_ok
-    test eax, FILE_ATTRIBUTE_REPARSE_POINT
-    jnz .Lfr_symlink
-    test eax, FILE_ATTRIBUTE_DIRECTORY
-    jnz .Lfr_io_fail_nofd
-.Lfr_attrs_ok:
-    mov qword ptr [rsp + 32], CREATE_ALWAYS
-    mov qword ptr [rsp + 40], FILE_ATTRIBUTE_NORMAL
-    mov qword ptr [rsp + 48], 0
-    mov rcx, rbp
-    mov rdx, GENERIC_WRITE
-    xor r8d, r8d
-    xor r9d, r9d
-    call CreateFileA
-    cmp rax, -1
-    je .Lfr_io_fail_nofd
-    mov qword ptr [rsp + F_HANDLE], rax
+    # validate the entry before any file-system change
     mov rcx, rbx
     mov rdx, r12
     call asmzip_entry_open
     test eax, eax
-    jnz .Lfr_cleanup
+    jnz .Lfr_ret
+    # copy fs_path to the stack buffer and normalise separators
+    xor ecx, ecx
+.Lfr_copy:
+    movzx eax, byte ptr [rbp + rcx]
+    test eax, eax
+    jz .Lfr_copied
+    cmp rcx, 4095
+    jae .Lfr_path_err
+    cmp eax, 0x5c
+    jne .Lfr_norm
+    mov eax, 0x2f
+.Lfr_norm:
+    mov byte ptr [rsp + rcx + F_PATH], al
+    inc rcx
+    jmp .Lfr_copy
+.Lfr_copied:
+    mov byte ptr [rsp + rcx + F_PATH], 0
+    test rcx, rcx
+    jz .Lfr_path_err
+    cmp byte ptr [rsp + rcx + F_PATH - 1], 0x2f
+    je .Lfr_path_err
+    lea rdi, [rsp + F_PATH]
+    mov rsi, rcx
+    call i_asmzip_path_ok
+    test eax, eax
+    jz .Lfr_path_err
+    # walk every parent component: no reparse points, must be a directory
+    mov dword ptr [rsp + F_LASTSEP], -1
+    xor r13d, r13d
+.Lfr_scan:
+    movzx eax, byte ptr [rsp + r13 + F_PATH]
+    test eax, eax
+    jz .Lfr_scan_done
+    cmp eax, 0x2f
+    jne .Lfr_scan_next
+    mov dword ptr [rsp + F_LASTSEP], r13d
+    test r13d, r13d
+    jz .Lfr_scan_next
+    lea rdi, [rsp + F_TMP]
+    lea rsi, [rsp + F_PATH]
+    mov rcx, r13
+    rep movsb
+    mov byte ptr [rdi], 0
+    lea rcx, [rsp + F_TMP]
+    call GetFileAttributesA
+    cmp eax, INVALID_FILE_ATTRIBUTES
+    je .Lfr_io_err_nofd
+    test eax, FILE_ATTRIBUTE_REPARSE_POINT
+    jnz .Lfr_symlink
+    test eax, FILE_ATTRIBUTE_DIRECTORY
+    jz .Lfr_io_err_nofd
+.Lfr_scan_next:
+    inc r13
+    jmp .Lfr_scan
+.Lfr_scan_done:
+    # final path: reject an existing reparse point or directory
+    lea rcx, [rsp + F_PATH]
+    call GetFileAttributesA
+    cmp eax, INVALID_FILE_ATTRIBUTES
+    je .Lfr_final_ok
+    test eax, FILE_ATTRIBUTE_REPARSE_POINT
+    jnz .Lfr_symlink
+    test eax, FILE_ATTRIBUTE_DIRECTORY
+    jnz .Lfr_io_err_nofd
+.Lfr_final_ok:
+    # build a temporary file name in the same directory
+    mov r14d, dword ptr [rsp + F_LASTSEP]
+    inc r14d
+    lea rdi, [rsp + F_TMP]
+    lea rsi, [rsp + F_PATH]
+    mov rcx, r14
+    rep movsb
+    lea rdi, [rsp + F_TMP]
+    add rdi, r14
+    mov dword ptr [rdi], 0x6d73612e
+    mov dword ptr [rdi + 4], 0x5f70697a
+    mov dword ptr [rdi + 8], 0x5f706d74
+    mov dword ptr [rsp + F_TMPCNT], 0x30
+.Lfr_tmp_try:
+    lea rdi, [rsp + F_TMP]
+    add rdi, r14
+    mov eax, dword ptr [rsp + F_TMPCNT]
+    mov byte ptr [rdi + 12], al
+    mov byte ptr [rdi + 13], 0
+    lea rcx, [rsp + F_TMP]
+    mov rdx, GENERIC_WRITE
+    xor r8d, r8d
+    xor r9d, r9d
+    mov qword ptr [rsp + 32], CREATE_NEW
+    mov qword ptr [rsp + 40], FILE_ATTRIBUTE_NORMAL
+    mov qword ptr [rsp + 48], 0
+    call CreateFileA
+    cmp rax, -1
+    jne .Lfr_tmp_ok
+    inc dword ptr [rsp + F_TMPCNT]
+    cmp dword ptr [rsp + F_TMPCNT], 0x39
+    jbe .Lfr_tmp_try
+    mov dword ptr [rsp + F_STATUS], -2
+    jmp .Lfr_close_no_tmp
+.Lfr_tmp_ok:
+    mov qword ptr [rsp + F_HANDLE], rax
 .Lfr_loop:
     mov rcx, rbx
     lea rdx, [rsp + F_BUF]
@@ -130,33 +215,49 @@ asmzip_entry_fread:
     mov rcx, rbx
     call asmzip_entry_close
     test eax, eax
-    jnz .Lfr_ret
+    jnz .Lfr_close_fail
+    lea rcx, [rsp + F_TMP]
+    lea rdx, [rsp + F_PATH]
+    mov r8d, 9
+    call MoveFileExA
+    test eax, eax
+    jz .Lfr_move_fail
     xor eax, eax
+    jmp .Lfr_ret
+.Lfr_close_fail:
+    mov r15d, eax
+    lea rcx, [rsp + F_TMP]
+    call DeleteFileA
+    mov eax, r15d
+    jmp .Lfr_ret
+.Lfr_move_fail:
+    lea rcx, [rsp + F_TMP]
+    call DeleteFileA
+    mov eax, -2
     jmp .Lfr_ret
 .Lfr_io_fail:
     mov dword ptr [rsp + F_STATUS], -2
 .Lfr_err:
     mov rcx, qword ptr [rsp + F_HANDLE]
     call CloseHandle
-    mov rcx, rbp
+    lea rcx, [rsp + F_TMP]
     call DeleteFileA
     mov rcx, rbx
     call asmzip_entry_close
     mov eax, dword ptr [rsp + F_STATUS]
     jmp .Lfr_ret
-.Lfr_cleanup:
-    mov dword ptr [rsp + F_STATUS], eax
-    mov rcx, qword ptr [rsp + F_HANDLE]
-    call CloseHandle
-    mov rcx, rbp
-    call DeleteFileA
-    mov eax, dword ptr [rsp + F_STATUS]
-    jmp .Lfr_ret
-.Lfr_io_fail_nofd:
-    mov eax, -2
-    jmp .Lfr_ret
+.Lfr_path_err:
+    mov dword ptr [rsp + F_STATUS], -8
+    jmp .Lfr_close_no_tmp
 .Lfr_symlink:
-    mov eax, -9
+    mov dword ptr [rsp + F_STATUS], -9
+    jmp .Lfr_close_no_tmp
+.Lfr_io_err_nofd:
+    mov dword ptr [rsp + F_STATUS], -2
+.Lfr_close_no_tmp:
+    mov rcx, rbx
+    call asmzip_entry_close
+    mov eax, dword ptr [rsp + F_STATUS]
     jmp .Lfr_ret
 .Lfr_arg:
     mov eax, -1
@@ -171,5 +272,3 @@ asmzip_entry_fread:
     pop rbp
     pop rbx
     ret
-
-

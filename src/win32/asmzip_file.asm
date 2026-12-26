@@ -18,6 +18,7 @@
         EXTERN _GetFileAttributesA@4:PROC
         EXTERN _CloseHandle@4:PROC
         EXTERN _DeleteFileA@4:PROC
+        EXTERN _MoveFileExA@12:PROC
         EXTERN _asmzip_reader_entry:PROC
         EXTERN _asmzip_entry_open:PROC
         EXTERN _asmzip_entry_read:PROC
@@ -25,157 +26,36 @@
         EXTERN _asmzip_entry_begin:PROC
         EXTERN _asmzip_entry_write:PROC
         EXTERN _asmzip_entry_end:PROC
+        EXTERN _asmzip_path_ok:PROC
 
-IO_CTX EQU 0
-IO_READ_AT EQU 4
-IO_WRITE EQU 8
-IO_SEEK_WRITE EQU 12
-IO_SIZE EQU 16
-WO_DEFMETHOD EQU 4
-WO_LEVEL EQU 5
-WO_ZIP64 EQU 6
-EO_STRUCT EQU 0
-EO_METHOD EQU 4
-EO_LEVEL EQU 5
-EO_DOS_TIME EQU 8
-EO_DOS_DATE EQU 12
-EO_EXTATTR EQU 16
-EO_FLAGS EQU 20
-REC_COMP EQU 0
-REC_UNCOMP EQU 8
-REC_LOCAL EQU 16
-REC_CRC EQU 24
-REC_TIME EQU 28
-REC_DATE EQU 32
-REC_ATTR EQU 36
-REC_NAME_OFF EQU 40
-REC_NAME_LEN EQU 44
-REC_METHOD EQU 46
-REC_FLAGS EQU 48
-REC_ISZIP64 EQU 50
-REC_SIZE EQU 56
-W_DEF EQU 0
-W_IO EQU 207224
-W_OUT_POS EQU 207228
-W_LOCAL_OFFSET EQU 207236
-W_DATA_OFFSET EQU 207244
-W_COMP_SIZE EQU 207252
-W_UNCOMP_SIZE EQU 207260
-W_CD_OFFSET EQU 207268
-W_ENTRY_COUNT EQU 207276
-W_NAME_USED EQU 207284
-W_CRC EQU 207292
-W_STATE EQU 207296
-W_METHOD EQU 207300
-W_DOS_TIME EQU 207304
-W_DOS_DATE EQU 207308
-W_EXTERNAL_ATTR EQU 207312
-W_ZIP64_MODE EQU 207316
-W_OUTBUF_LEN EQU 207320
-W_ENTRY_FLAGS EQU 207324
-W_NAME_LEN EQU 207326
-W_LEVEL EQU 207328
-W_DEFAULT_METHOD EQU 207329
-W_CUR_ZIP64 EQU 207330
-W_PATCH EQU 207331
-W_DESCRIPTOR EQU 207332
-W_IS_DIR EQU 207333
-W_DEF_STARTED EQU 207334
-W_ZIP64_ANY EQU 207335
-W_OUTBUF EQU 207336
-W_RECS EQU 211432
-W_NAMES EQU 3881392
-W_SIZE EQU 4143536
-IO_CHUNK EQU 4096
-R_IO EQU 0
-R_LIMITS EQU 4
-L_MAX_ENTRIES EQU 0
-L_MAX_NAME EQU 8
-L_MAX_ENTRY_SIZE EQU 16
-L_MAX_TOTAL EQU 24
-L_MAX_RATIO EQU 32
-L_MAX_EXTRA EQU 40
-R_FILE_SIZE EQU 52
-R_CD_OFFSET EQU 60
-R_CD_SIZE EQU 68
-R_ENTRY_COUNT EQU 76
-R_TOTAL_UNCOMP EQU 84
-R_SCAN_POS EQU 92
-R_SCAN_INDEX EQU 100
-R_CUR_INDEX EQU 108
-R_CUR_LOCAL_OFFSET EQU 116
-R_CUR_DATA_OFFSET EQU 124
-R_CUR_COMP_SIZE EQU 132
-R_CUR_UNCOMP_SIZE EQU 140
-R_CUR_OUT_TOTAL EQU 148
-R_CUR_IN_FETCHED EQU 156
-R_CUR_CRC EQU 164
-R_CUR_METHOD EQU 168
-R_CUR_FLAGS EQU 172
-R_CUR_ZIP64 EQU 176
-R_STATE EQU 180
-R_CUR_DOS_TIME EQU 184
-R_CUR_DOS_DATE EQU 188
-R_CUR_EXTERNAL_ATTR EQU 192
-R_CUR_NAME_LEN EQU 196
-R_IN_LEN EQU 200
-R_IN_POS EQU 204
-R_RESERVED EQU 208
-R_INF EQU 212
-R_INBUF EQU 40248
-R_NAMEBUF EQU 106296
-R_SIZE EQU 171832
-INFO_NAME EQU 0
-INFO_NAME_LEN EQU 4
-INFO_METHOD EQU 8
-INFO_FLAGS EQU 10
-INFO_CRC EQU 12
-INFO_TIME EQU 16
-INFO_DATE EQU 20
-INFO_ATTR EQU 24
-INFO_COMP EQU 28
-INFO_UNCOMP EQU 36
-INFO_DATAOFF EQU 44
 INFO_ISDIR EQU 52
-INFO_ISZIP64 EQU 53
-INFO_ISSYM EQU 54
-INBUF_SIZE EQU 66048
-D_INPTR EQU 72
-D_INLEFT EQU 76
-D_OUTPTR EQU 80
-D_OUTLEFT EQU 84
-
-        ; asmzip
-        ; Copyright (c) 2027 Tine Samir
-        ; MIT License
-
-
+EO_STRUCT EQU 0
 GENERIC_READ EQU 80000000h
 GENERIC_WRITE EQU 40000000h
 FILE_SHARE_ALL EQU 7
-OPEN_EXISTING EQU 3
+CREATE_NEW EQU 1
 CREATE_ALWAYS EQU 2
+OPEN_EXISTING EQU 3
 FILE_ATTRIBUTE_NORMAL EQU 80h
 INVALID_FILE_ATTRIBUTES EQU 0FFFFFFFFh
 FILE_ATTRIBUTE_DIRECTORY EQU 10h
 FILE_ATTRIBUTE_REPARSE_POINT EQU 400h
-
 CHUNK EQU 65536
 
-        ; -----| FILETIME epoch in 100 ns units
-FT_EPOCH_LO EQU 0D53E8000h
-FT_EPOCH_HI EQU 019DB1DEh
-
-.code
-
-        ; -----| fread locals
+        ; -----| fread locals (address = ebp - 16 - offset)
 FR_PRODUCED EQU 0
 FR_STATUS EQU 4
 FR_OFF EQU 8
-FR_FD EQU 12
+FR_HANDLE EQU 12
 FR_WRITTEN EQU 16
-FR_INFO EQU 95
-FR_BUF EQU 65632
+FR_TMPCNT EQU 20
+FR_LASTSEP EQU 24
+FR_INFO EQU 128
+FR_PATH EQU 4224
+FR_TMP EQU 8320
+FR_BUF EQU 73856
+
+.code
 
         PUBLIC _asmzip_entry_fread
         ; -----| extract one entry to a file with Windows file API
@@ -183,16 +63,17 @@ _asmzip_entry_fread:
     push ebp
     mov ebp, esp
     and esp, -16
-    sub esp, 65632 + 16
+    sub esp, 73856 + 16
     mov dword ptr [ebp - 4], ebx
     mov dword ptr [ebp - 8], esi
     mov dword ptr [ebp - 12], edi
     mov esi, dword ptr [ebp + 8]
     test esi, esi
     jz Lfr_arg
+    cmp dword ptr [ebp + 20], 0
+    je Lfr_arg
     mov edi, dword ptr [ebp + 20]
-    test edi, edi
-    jz Lfr_arg
+        ; reject directory entries
     lea eax, [ebp - 16 - FR_INFO]
     push eax
     push dword ptr [ebp + 16]
@@ -204,34 +85,129 @@ _asmzip_entry_fread:
     jnz Lfr_ret
     cmp byte ptr [ebp - 16 - FR_INFO + INFO_ISDIR], 0
     jne Lfr_arg
-        ; reject existing symlink/reparse point and directory
-    push edi
-    call _GetFileAttributesA@4
-    cmp eax, INVALID_FILE_ATTRIBUTES
-    je Lfr_attrs_ok
-    test eax, FILE_ATTRIBUTE_REPARSE_POINT
-    jnz Lfr_symlink
-    test eax, FILE_ATTRIBUTE_DIRECTORY
-    jnz Lfr_io_fail_nofd
-Lfr_attrs_ok:
-    push 0
-    push FILE_ATTRIBUTE_NORMAL
-    push CREATE_ALWAYS
-    push 0
-    push 0
-    push GENERIC_WRITE
-    push edi
-    call _CreateFileA@28
-    cmp eax, -1
-    je Lfr_io_fail_nofd
-    mov dword ptr [ebp - 16 - FR_FD], eax
+        ; validate the entry before any file-system change
     push dword ptr [ebp + 16]
     push dword ptr [ebp + 12]
     push esi
     call _asmzip_entry_open
     add esp, 12
     test eax, eax
-    jnz Lfr_cleanup
+    jnz Lfr_ret
+        ; copy fs_path to the stack buffer and normalise separators
+    xor ecx, ecx
+Lfr_copy:
+    movzx eax, byte ptr [edi + ecx]
+    test eax, eax
+    jz Lfr_copied
+    cmp ecx, 4095
+    jae Lfr_path_err
+    cmp eax, 5ch
+    jne Lfr_norm
+    mov eax, 2fh
+Lfr_norm:
+    mov byte ptr [ebp - 16 - FR_PATH + ecx], al
+    inc ecx
+    jmp Lfr_copy
+Lfr_copied:
+    mov byte ptr [ebp - 16 - FR_PATH + ecx], 0
+    test ecx, ecx
+    jz Lfr_path_err
+    cmp byte ptr [ebp - 16 - FR_PATH + ecx - 1], 2fh
+    je Lfr_path_err
+    lea eax, [ebp - 16 - FR_PATH]
+    push ecx
+    push eax
+    call _asmzip_path_ok
+    add esp, 8
+    test eax, eax
+    jz Lfr_path_err
+        ; walk every parent component: no reparse points, must be a directory
+    mov dword ptr [ebp - 16 - FR_LASTSEP], -1
+    xor ebx, ebx
+Lfr_scan:
+    movzx eax, byte ptr [ebp - 16 - FR_PATH + ebx]
+    test eax, eax
+    jz Lfr_scan_done
+    cmp eax, 2fh
+    jne Lfr_scan_next
+    mov dword ptr [ebp - 16 - FR_LASTSEP], ebx
+    test ebx, ebx
+    jz Lfr_scan_next
+    xor ecx, ecx
+Lfr_pcopy_loop:
+    cmp ecx, ebx
+    jae Lfr_pcopy_done
+    mov dl, byte ptr [ebp - 16 - FR_PATH + ecx]
+    mov byte ptr [ebp - 16 - FR_TMP + ecx], dl
+    inc ecx
+    jmp Lfr_pcopy_loop
+Lfr_pcopy_done:
+    mov byte ptr [ebp - 16 - FR_TMP + ecx], 0
+    lea eax, [ebp - 16 - FR_TMP]
+    push eax
+    call _GetFileAttributesA@4
+    cmp eax, INVALID_FILE_ATTRIBUTES
+    je Lfr_io_err_nofd
+    test eax, FILE_ATTRIBUTE_REPARSE_POINT
+    jnz Lfr_symlink
+    test eax, FILE_ATTRIBUTE_DIRECTORY
+    jz Lfr_io_err_nofd
+Lfr_scan_next:
+    inc ebx
+    jmp Lfr_scan
+Lfr_scan_done:
+    lea eax, [ebp - 16 - FR_PATH]
+    push eax
+    call _GetFileAttributesA@4
+    cmp eax, INVALID_FILE_ATTRIBUTES
+    je Lfr_final_ok
+    test eax, FILE_ATTRIBUTE_REPARSE_POINT
+    jnz Lfr_symlink
+    test eax, FILE_ATTRIBUTE_DIRECTORY
+    jnz Lfr_io_err_nofd
+Lfr_final_ok:
+        ; build a temporary file name in the same directory
+    mov ebx, dword ptr [ebp - 16 - FR_LASTSEP]
+    inc ebx
+    xor ecx, ecx
+Lfr_tcopy:
+    cmp ecx, ebx
+    jae Lfr_tcopy_done
+    mov dl, byte ptr [ebp - 16 - FR_PATH + ecx]
+    mov byte ptr [ebp - 16 - FR_TMP + ecx], dl
+    inc ecx
+    jmp Lfr_tcopy
+Lfr_tcopy_done:
+    lea eax, [ebp - 16 - FR_TMP]
+    add eax, ebx
+    mov dword ptr [eax], 6d73612eh
+    mov dword ptr [eax + 4], 5f70697ah
+    mov dword ptr [eax + 8], 5f706d74h
+    mov dword ptr [ebp - 16 - FR_TMPCNT], 30h
+Lfr_tmp_try:
+    lea eax, [ebp - 16 - FR_TMP]
+    add eax, ebx
+    mov edx, dword ptr [ebp - 16 - FR_TMPCNT]
+    mov byte ptr [eax + 12], dl
+    mov byte ptr [eax + 13], 0
+    push 0
+    push FILE_ATTRIBUTE_NORMAL
+    push CREATE_NEW
+    push 0
+    push 0
+    push GENERIC_WRITE
+    lea eax, [ebp - 16 - FR_TMP]
+    push eax
+    call _CreateFileA@28
+    cmp eax, -1
+    jne Lfr_tmp_ok
+    inc dword ptr [ebp - 16 - FR_TMPCNT]
+    cmp dword ptr [ebp - 16 - FR_TMPCNT], 39h
+    jbe Lfr_tmp_try
+    mov dword ptr [ebp - 16 - FR_STATUS], -2
+    jmp Lfr_close_no_tmp
+Lfr_tmp_ok:
+    mov dword ptr [ebp - 16 - FR_HANDLE], eax
 Lfr_loop:
     lea eax, [ebp - 16 - FR_PRODUCED]
     push eax
@@ -255,7 +231,7 @@ Lfr_write_loop:
     lea eax, [ebp - 16 - FR_BUF]
     add eax, dword ptr [ebp - 16 - FR_OFF]
     push eax
-    push dword ptr [ebp - 16 - FR_FD]
+    push dword ptr [ebp - 16 - FR_HANDLE]
     call _WriteFile@20
     test eax, eax
     jz Lfr_io_fail
@@ -276,40 +252,62 @@ Lfr_no_write:
     je Lfr_io_fail
     jmp Lfr_loop
 Lfr_done:
-    push dword ptr [ebp - 16 - FR_FD]
+    push dword ptr [ebp - 16 - FR_HANDLE]
     call _CloseHandle@4
     push esi
     call _asmzip_entry_close
     add esp, 4
     test eax, eax
-    jnz Lfr_ret
+    jnz Lfr_close_fail
+    push 9
+    lea eax, [ebp - 16 - FR_PATH]
+    push eax
+    lea eax, [ebp - 16 - FR_TMP]
+    push eax
+    call _MoveFileExA@12
+    test eax, eax
+    jz Lfr_move_fail
     xor eax, eax
+    jmp Lfr_ret
+Lfr_close_fail:
+    mov ebx, eax
+    lea eax, [ebp - 16 - FR_TMP]
+    push eax
+    call _DeleteFileA@4
+    mov eax, ebx
+    jmp Lfr_ret
+Lfr_move_fail:
+    lea eax, [ebp - 16 - FR_TMP]
+    push eax
+    call _DeleteFileA@4
+    mov eax, -2
     jmp Lfr_ret
 Lfr_io_fail:
     mov dword ptr [ebp - 16 - FR_STATUS], -2
 Lfr_err:
-    push dword ptr [ebp - 16 - FR_FD]
+    push dword ptr [ebp - 16 - FR_HANDLE]
     call _CloseHandle@4
-    push edi
+    lea eax, [ebp - 16 - FR_TMP]
+    push eax
     call _DeleteFileA@4
     push esi
     call _asmzip_entry_close
     add esp, 4
     mov eax, dword ptr [ebp - 16 - FR_STATUS]
     jmp Lfr_ret
-Lfr_cleanup:
-    mov dword ptr [ebp - 16 - FR_STATUS], eax
-    push dword ptr [ebp - 16 - FR_FD]
-    call _CloseHandle@4
-    push edi
-    call _DeleteFileA@4
-    mov eax, dword ptr [ebp - 16 - FR_STATUS]
-    jmp Lfr_ret
-Lfr_io_fail_nofd:
-    mov eax, -2
-    jmp Lfr_ret
+Lfr_path_err:
+    mov dword ptr [ebp - 16 - FR_STATUS], -8
+    jmp Lfr_close_no_tmp
 Lfr_symlink:
-    mov eax, -9
+    mov dword ptr [ebp - 16 - FR_STATUS], -9
+    jmp Lfr_close_no_tmp
+Lfr_io_err_nofd:
+    mov dword ptr [ebp - 16 - FR_STATUS], -2
+Lfr_close_no_tmp:
+    push esi
+    call _asmzip_entry_close
+    add esp, 4
+    mov eax, dword ptr [ebp - 16 - FR_STATUS]
     jmp Lfr_ret
 Lfr_arg:
     mov eax, -1
@@ -320,7 +318,5 @@ Lfr_ret:
     mov esp, ebp
     pop ebp
     ret
-
-
 
         END
