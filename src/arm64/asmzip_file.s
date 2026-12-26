@@ -279,14 +279,14 @@ SYM(asmzip_entry_fread):
     mov w25, #-2
     b .Lfr_close_entry
 .Lfr_dir_fail:
-#ifdef __APPLE__
-    mov x9, #-20
-    cmp x0, x9
-    b.eq .Lfr_dir_sym
-#endif
-    mov x9, #-ELOOP_ERR
-    cmp x0, x9
-    b.eq .Lfr_dir_sym
+    # the open failed: check whether the failed component is a symlink
+    mov x0, x21
+    mov x1, x9
+    mov x2, x28
+    mov x3, #1
+    SYS_CALL SYS_READLINKAT_N
+    cmp x0, #0
+    b.ge .Lfr_dir_sym
     mov w25, #-2
     b .Lfr_close_dir_entry
 .Lfr_dir_sym:

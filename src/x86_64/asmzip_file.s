@@ -259,8 +259,14 @@ asmzip_entry_fread:
     mov dword ptr [rsp + F_STATUS], -2
     jmp .Lfr_close_entry
 .Lfr_dir_fail:
-    cmp rax, -40
-    je .Lfr_dir_sym
+    # the open failed: check whether the failed component is a symlink
+    mov eax, SYS_READLINKAT
+    mov rdi, r12
+    lea rdx, [rsp + F_TMP]
+    mov r10d, 1
+    syscall
+    test rax, rax
+    jns .Lfr_dir_sym
     mov dword ptr [rsp + F_STATUS], -2
     jmp .Lfr_close_dir_entry
 .Lfr_dir_sym:
