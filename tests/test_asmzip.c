@@ -43,8 +43,10 @@ static int m_seek(void *ctx, uint64_t off) {
     m->pos = (size_t)off;
     return 0;
 }
+static unsigned long m_read_total;
 static int64_t m_read_at(void *ctx, uint64_t off, void *buf, size_t n) {
     memio *m = (memio *)ctx;
+    m_read_total++;
     if (off >= m->len) return 0;
     if (off + n > m->len) n = m->len - (size_t)off;
     memcpy(buf, m->buf + off, n);
@@ -329,6 +331,21 @@ static void test_reader_mutations(void) {
         wr32(b + loc.pos + 42, 0x00000005u);
         CHECK_EQ(reader_setup(&io, &m, NULL), 0, "offset into header");
         CHECK_EQ(asmzip_entry_open(R, 0), ASMZIP_ERR_FORMAT, "offset into header open");
+    }
+    /* overlap build failure is cached for later opens */
+    {
+        static uint8_t b[1 << 20]; memcpy(b, zip, zlen);
+        b[0] ^= 0xFF;   /* corrupt entry 0 local header */
+        memio m = {b, sizeof b, zlen, 0};
+        asmzip_io io;
+        CHECK_EQ(reader_setup(&io, &m, NULL), 0, "cache init");
+        m_read_total = 0;
+        CHECK_EQ(asmzip_entry_open(R, 1), ASMZIP_ERR_FORMAT, "cache first open");
+        unsigned long first_reads = m_read_total;
+        m_read_total = 0;
+        CHECK_EQ(asmzip_entry_open(R, 1), ASMZIP_ERR_FORMAT, "cache second open");
+        CHECK(first_reads > 0, "cache first open read");
+        CHECK(m_read_total < first_reads, "overlap failure is cached");
     }
     /* overlapping entries: point entry 1 to entry 0 local header */
     {
@@ -618,6 +635,7 @@ static void test_security_paths(void) {
         "a:b", "file:stream", "CON", "con.txt", "NUL", "COM1", "lpt9.txt",
         "AUX", "PRN", "trailing.", "trailing ", "a/b.", "a/b ", "a?b",
         "a*b", "a\"b", "a<b", "a>b", "a|b", "CLOCK$", "clock$.txt",
+        "CON .txt", "COM1 .txt", "CONIN$", "CONOUT$", "conout$.txt",
         "C:foo", "a//b", "./a", "../a", "/abs"
     };
     for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++)
