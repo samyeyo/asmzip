@@ -9,7 +9,7 @@
 .equ SYS_WRITE,      4
 .equ SYS_CLOSE,      6
 .equ SYS_OPENAT,     295
-.equ SYS_READLINKAT, 296
+.equ SYS_READLINKAT, 305
 .equ SYS_UNLINKAT,   301
 .equ SYS_RENAMEAT,   302
 
