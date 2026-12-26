@@ -4,7 +4,7 @@
 
 .include "src/win32/macros.inc"
 
-.equ INFO_ISDIR,     52
+.equ INFO_ISDIR,     56
 .equ GENERIC_READ,   0x80000000
 .equ GENERIC_WRITE,  0x40000000
 .equ FILE_SHARE_ALL, 7

@@ -138,7 +138,7 @@ asmzip_entry_fwrite
         MOV64 x10, 0x4080
         sub x10, x9, x10
 Lfw_probe
-        sub x9, x9, #4096
+        sub x9, x9, #1, lsl #12
         str wzr, [x9]
         cmp x9, x10
         b.hi Lfw_probe

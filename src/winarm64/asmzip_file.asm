@@ -68,7 +68,7 @@ asmzip_entry_fread
         MOV64 x10, 0x14000
         sub x10, x9, x10
 Lfr_probe
-        sub x9, x9, #4096
+        sub x9, x9, #1, lsl #12
         str wzr, [x9]
         cmp x9, x10
         b.hi Lfr_probe
