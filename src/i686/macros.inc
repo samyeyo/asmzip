@@ -163,7 +163,11 @@
 .equ R_INF,               212
 .equ R_INBUF,             40248
 .equ R_NAMEBUF,           106296
-.equ R_SIZE,              171832
+.equ R_OVERLAP_DONE,      171832
+.equ R_OVERLAP_TABLE,     171840
+.equ R_OVERLAP_FLAGS,     25337664
+.equ R_SIZE,              26386240
+.equ OVERLAP_CAP,         1048576
 
 # -----| entry info offsets
 .equ INFO_NAME,     0

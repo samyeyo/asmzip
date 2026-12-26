@@ -55,7 +55,11 @@ R_RESERVED EQU 212
 R_INF EQU 216
 R_INBUF EQU 40272
 R_NAMEBUF EQU 106320
-R_SIZE EQU 171856
+R_OVERLAP_DONE EQU 171856
+R_OVERLAP_TABLE EQU 171864
+R_OVERLAP_FLAGS EQU 25337688
+R_SIZE EQU 26386264
+OVERLAP_CAP EQU 1048576
 
 INFO_NAME EQU 0
 INFO_NAME_LEN EQU 8
@@ -700,7 +704,7 @@ asmzip_reader_init
         mov x21, x2
 ;   # zero the reader state
         mov x9, x19
-        MOV64 x10, (R_SIZE / 8)
+        MOV64 x10, (R_OVERLAP_TABLE / 8)
         mov x11, #0
 Lri_zero
         str x11, [x9], #8
@@ -1016,51 +1020,187 @@ Lre_arg_nopop
         ret
 
         ALIGN 4
-; -----| reject entries whose footprints overlap
-; x0 = reader, x1 = chosen index, x2 = chosen start, x3 = chosen end
-r_check_overlap
+; -----| sift down one entry in the overlap max-heap
+; x0 = table base, x1 = root, x2 = count
+r_ov_sift_down
+        stp x29, x30, [sp, #-48]!
+        stp x19, x20, [sp, #16]
+        stp x21, x22, [sp, #32]
+        mov x19, x0
+        mov x20, x1
+        mov x21, x2
+Lsd_loop
+        add x9, x20, x20
+        add x9, x9, #1
+        cmp x9, x21
+        bhs Lsd_done
+        add x10, x9, #1
+        cmp x10, x21
+        bhs Lsd_have_child
+        add x11, x9, x9, lsl #1
+        lsl x11, x11, #3
+        add x11, x19, x11
+        ldr x12, [x11]
+        ldr x13, [x11, #24]
+        cmp x12, x13
+        bhs Lsd_have_child
+        mov x9, x10
+Lsd_have_child
+        add x11, x9, x9, lsl #1
+        lsl x11, x11, #3
+        add x11, x19, x11
+        add x14, x20, x20, lsl #1
+        lsl x14, x14, #3
+        add x14, x19, x14
+        ldr x12, [x14]
+        ldr x13, [x11]
+        cmp x12, x13
+        bhs Lsd_done
+        ldr x4, [x14]
+        ldr x5, [x14, #8]
+        ldr x6, [x14, #16]
+        ldr x7, [x11]
+        ldr x8, [x11, #8]
+        ldr x22, [x11, #16]
+        str x7, [x14]
+        str x8, [x14, #8]
+        str x22, [x14, #16]
+        str x4, [x11]
+        str x5, [x11, #8]
+        str x6, [x11, #16]
+        mov x20, x9
+        b Lsd_loop
+Lsd_done
+        ldp x21, x22, [sp, #32]
+        ldp x19, x20, [sp, #16]
+        ldp x29, x30, [sp], #48
+        ret
+
+        ALIGN 4
+; -----| build sorted entry footprints and flag overlapping entries once
+; x0 = reader; returns 0 or negative status
+r_overlap_build
         stp x29, x30, [sp, #-80]!
         stp x19, x20, [sp, #16]
         stp x21, x22, [sp, #32]
         stp x23, x24, [sp, #48]
         stp x25, x26, [sp, #64]
         mov x19, x0
-        mov x20, x1
-        mov x21, x2
-        mov x22, x3
-        mov x23, #0
-Lco_loop
-        LDR64 x9, x19, R_ENTRY_COUNT
-        cmp x23, x9
-        bhs Lco_ok
-        cmp x23, x20
-        beq Lco_next
+        LDR64 x20, x19, R_ENTRY_COUNT
+        MOV64 x9, OVERLAP_CAP
+        cmp x20, x9
+        bhi Lob_limit
+        ADD_OFF x21, x19, R_OVERLAP_TABLE
+        mov x22, #0
+Lob_fill
+        cmp x22, x20
+        bhs Lob_filled
         mov x0, x19
-        mov x1, x23
+        mov x1, x22
         bl r_locate
         cmp x0, #0
-        blt Lco_ret
+        blt Lob_ret
         mov x1, x0
         mov x0, x19
         mov x2, #0
         bl r_parse
-        cbnz w0, Lco_ret
-        LDR64 x24, x19, R_CUR_LOCAL_OFFSET
-        LDR64 x25, x19, R_CUR_DATA_OFFSET
-        LDR64 x9, x19, R_CUR_COMP_SIZE
-        add x25, x25, x9
-        cmp x21, x25
-        bhs Lco_next
-        cmp x24, x22
-        bhs Lco_next
-        mov w0, #-10
-        b Lco_ret
-Lco_next
-        add x23, x23, #1
-        b Lco_loop
-Lco_ok
+        cbnz w0, Lob_ret
+        add x9, x22, x22, lsl #1
+        lsl x9, x9, #3
+        add x9, x21, x9
+        LDR64 x10, x19, R_CUR_LOCAL_OFFSET
+        LDR64 x11, x19, R_CUR_DATA_OFFSET
+        LDR64 x12, x19, R_CUR_COMP_SIZE
+        add x11, x11, x12
+        str x10, [x9]
+        str x11, [x9, #8]
+        str x22, [x9, #16]
+        add x22, x22, #1
+        b Lob_fill
+Lob_filled
+        lsr x22, x20, #1
+Lob_heap
+        cbz x22, Lob_heap_done
+        sub x22, x22, #1
+        mov x0, x21
+        mov x1, x22
+        mov x2, x20
+        bl r_ov_sift_down
+        b Lob_heap
+Lob_heap_done
+        mov x23, x20
+Lob_sort
+        cmp x23, #1
+        bls Lob_sorted
+        sub x23, x23, #1
+        add x9, x23, x23, lsl #1
+        lsl x9, x9, #3
+        add x9, x21, x9
+        ldr x4, [x21]
+        ldr x5, [x21, #8]
+        ldr x6, [x21, #16]
+        ldr x7, [x9]
+        ldr x8, [x9, #8]
+        ldr x10, [x9, #16]
+        str x7, [x21]
+        str x8, [x21, #8]
+        str x10, [x21, #16]
+        str x4, [x9]
+        str x5, [x9, #8]
+        str x6, [x9, #16]
+        mov x0, x21
+        mov x1, #0
+        mov x2, x23
+        bl r_ov_sift_down
+        b Lob_sort
+Lob_sorted
+        ADD_OFF x23, x19, R_OVERLAP_FLAGS
+        mov x22, #0
+Lob_zero
+        cmp x22, x20
+        bhs Lob_sweep
+        add x9, x23, x22
+        strb wzr, [x9]
+        add x22, x22, #1
+        b Lob_zero
+Lob_sweep
+        cbz x20, Lob_mark_done
+        ldr x24, [x21, #8]
+        ldr x25, [x21, #16]
+        mov x22, #1
+Lob_sweep_loop
+        cmp x22, x20
+        bhs Lob_mark_done
+        add x9, x22, x22, lsl #1
+        lsl x9, x9, #3
+        add x9, x21, x9
+        ldr x10, [x9]
+        ldr x11, [x9, #8]
+        ldr x12, [x9, #16]
+        cmp x10, x24
+        bhs Lob_no_mark
+        add x13, x23, x12
+        mov w14, #1
+        strb w14, [x13]
+        add x13, x23, x25
+        strb w14, [x13]
+Lob_no_mark
+        cmp x11, x24
+        bls Lob_next
+        mov x24, x11
+        mov x25, x12
+Lob_next
+        add x22, x22, #1
+        b Lob_sweep_loop
+Lob_mark_done
+        mov x9, #1
+        STR64 x9, x19, R_OVERLAP_DONE
         mov w0, #0
-Lco_ret
+        b Lob_ret
+Lob_limit
+        mov w0, #-7
+        b Lob_ret
+Lob_ret
         ldp x25, x26, [sp, #64]
         ldp x23, x24, [sp, #48]
         ldp x21, x22, [sp, #32]
@@ -1110,15 +1250,16 @@ Leo_utf8_ok
         MOV64 x10, 0xA000
         cmp x9, x10
         beq Leo_symlink
-;   # overlap check
-        LDR64 x2, x19, R_CUR_LOCAL_OFFSET
-        LDR64 x3, x19, R_CUR_DATA_OFFSET
-        LDR64 x9, x19, R_CUR_COMP_SIZE
-        add x3, x3, x9
+;   # overlap check: built once per archive
+        LDR64 x9, x19, R_OVERLAP_DONE
+        cbnz x9, Leo_ov_ready
         mov x0, x19
-        mov x1, x20
-        bl r_check_overlap
+        bl r_overlap_build
         cbnz w0, Leo_ret
+Leo_ov_ready
+        ADD_OFF x9, x19, R_OVERLAP_FLAGS
+        ldrb w9, [x9, x20]
+        cbnz w9, Leo_overlap
 ;   # reload the chosen entry after the scan
         mov x0, x19
         mov x1, x20
@@ -1149,6 +1290,9 @@ Leo_no_inflate
         b Leo_ret
 Leo_path
         mov w0, #-8
+        b Leo_ret
+Leo_overlap
+        mov w0, #-10
         b Leo_ret
 Leo_symlink
         mov w0, #-9

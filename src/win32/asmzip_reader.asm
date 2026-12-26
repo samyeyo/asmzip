@@ -119,7 +119,11 @@ R_RESERVED EQU 208
 R_INF EQU 212
 R_INBUF EQU 40248
 R_NAMEBUF EQU 106296
-R_SIZE EQU 171832
+R_OVERLAP_DONE EQU 171832
+R_OVERLAP_TABLE EQU 171840
+R_OVERLAP_FLAGS EQU 25337664
+R_SIZE EQU 26386240
+OVERLAP_CAP EQU 1048576
 INFO_NAME EQU 0
 INFO_NAME_LEN EQU 4
 INFO_METHOD EQU 8
@@ -1114,7 +1118,7 @@ _asmzip_reader_init:
     je Lri_arg
     mov edi, ebx
     xor eax, eax
-    mov ecx, R_SIZE
+    mov ecx, R_OVERLAP_TABLE
     rep stosb
     mov dword ptr [ebx + R_IO], esi
     mov dword ptr [ebx + R_LIMITS + L_MAX_ENTRIES], 1000000
@@ -1599,9 +1603,100 @@ CO_START EQU 8
 CO_END EQU 16
 CO_CUR EQU 24
 
-        ; -----| reject entries whose footprints overlap
-        ; args: reader, index lo, hi, start lo, hi, end lo, hi
-_r_check_overlap:
+        ; -----| sift down one entry in the overlap max-heap
+        ; args: base, root, count
+_r_ov_sift_down:
+    push ebp
+    mov ebp, esp
+    and esp, -16
+    sub esp, 16 + 16
+    mov dword ptr [ebp - 4], ebx
+    mov dword ptr [ebp - 8], esi
+    mov dword ptr [ebp - 12], edi
+    mov ebx, dword ptr [ebp + 8]
+    mov esi, dword ptr [ebp + 12]
+    mov edi, dword ptr [ebp + 16]
+Lsd_loop:
+    lea eax, [esi + esi + 1]
+    cmp eax, edi
+    jae Lsd_done
+    mov dword ptr [ebp - 16], eax
+    lea ecx, [eax + 1]
+    cmp ecx, edi
+    jae Lsd_have
+    mov edx, eax
+    lea edx, [edx + edx*2]
+    shl edx, 3
+    add edx, ebx
+    mov eax, dword ptr [edx + 4]
+    cmp eax, dword ptr [edx + 28]
+    ja Lsd_have
+    jb Lsd_next
+    mov eax, dword ptr [edx]
+    cmp eax, dword ptr [edx + 24]
+    jae Lsd_have
+Lsd_next:
+    mov dword ptr [ebp - 16], ecx
+Lsd_have:
+    mov eax, dword ptr [ebp - 16]
+    mov edx, eax
+    lea edx, [edx + edx*2]
+    shl edx, 3
+    add edx, ebx
+    mov eax, esi
+    lea eax, [eax + eax*2]
+    shl eax, 3
+    add eax, ebx
+    mov ecx, dword ptr [eax + 4]
+    cmp ecx, dword ptr [edx + 4]
+    ja Lsd_done
+    jb Lsd_swap
+    mov ecx, dword ptr [eax]
+    cmp ecx, dword ptr [edx]
+    jae Lsd_done
+Lsd_swap:
+    mov ecx, dword ptr [eax]
+    xchg ecx, dword ptr [edx]
+    mov dword ptr [eax], ecx
+    mov ecx, dword ptr [eax + 4]
+    xchg ecx, dword ptr [edx + 4]
+    mov dword ptr [eax + 4], ecx
+    mov ecx, dword ptr [eax + 8]
+    xchg ecx, dword ptr [edx + 8]
+    mov dword ptr [eax + 8], ecx
+    mov ecx, dword ptr [eax + 12]
+    xchg ecx, dword ptr [edx + 12]
+    mov dword ptr [eax + 12], ecx
+    mov ecx, dword ptr [eax + 16]
+    xchg ecx, dword ptr [edx + 16]
+    mov dword ptr [eax + 16], ecx
+    mov ecx, dword ptr [eax + 20]
+    xchg ecx, dword ptr [edx + 20]
+    mov dword ptr [eax + 20], ecx
+    mov esi, dword ptr [ebp - 16]
+    jmp Lsd_loop
+Lsd_done:
+    mov ebx, dword ptr [ebp - 4]
+    mov esi, dword ptr [ebp - 8]
+    mov edi, dword ptr [ebp - 12]
+    mov esp, ebp
+    pop ebp
+    ret
+
+        ; -----| overlap build locals
+OB_I EQU 0
+OB_MAXEND_LO EQU 4
+OB_MAXEND_HI EQU 8
+OB_MAXIDX EQU 12
+OB_START_LO EQU 16
+OB_START_HI EQU 20
+OB_END_LO EQU 24
+OB_END_HI EQU 28
+OB_IDX EQU 32
+
+        ; -----| build sorted entry footprints and flag overlapping entries once
+        ; args: reader; returns 0 or negative status
+_r_overlap_build:
     push ebp
     mov ebp, esp
     and esp, -16
@@ -1610,45 +1705,25 @@ _r_check_overlap:
     mov dword ptr [ebp - 8], esi
     mov dword ptr [ebp - 12], edi
     mov ebx, dword ptr [ebp + 8]
-    mov eax, dword ptr [ebp + 12]
-    mov dword ptr [ebp - 16 - CO_IDX], eax
-    mov eax, dword ptr [ebp + 16]
-    mov dword ptr [ebp - 16 - CO_IDX + 4], eax
-    mov eax, dword ptr [ebp + 20]
-    mov dword ptr [ebp - 16 - CO_START], eax
-    mov eax, dword ptr [ebp + 24]
-    mov dword ptr [ebp - 16 - CO_START + 4], eax
-    mov eax, dword ptr [ebp + 28]
-    mov dword ptr [ebp - 16 - CO_END], eax
-    mov eax, dword ptr [ebp + 32]
-    mov dword ptr [ebp - 16 - CO_END + 4], eax
-    mov dword ptr [ebp - 16 - CO_CUR], 0
-    mov dword ptr [ebp - 16 - CO_CUR + 4], 0
-Lco_loop:
-        ; if cur >= entry_count -> ok
-    mov eax, dword ptr [ebp - 16 - CO_CUR + 4]
-    cmp eax, dword ptr [ebx + R_ENTRY_COUNT + 4]
-    ja Lco_ok
-    jb Lco_go
-    mov eax, dword ptr [ebp - 16 - CO_CUR]
-    cmp eax, dword ptr [ebx + R_ENTRY_COUNT]
-    jae Lco_ok
-Lco_go:
-        ; skip chosen index
-    mov eax, dword ptr [ebp - 16 - CO_CUR]
-    cmp eax, dword ptr [ebp - 16 - CO_IDX]
-    jne Lco_check
-    mov eax, dword ptr [ebp - 16 - CO_CUR + 4]
-    cmp eax, dword ptr [ebp - 16 - CO_IDX + 4]
-    je Lco_next
-Lco_check:
-    push dword ptr [ebp - 16 - CO_CUR + 4]
-    push dword ptr [ebp - 16 - CO_CUR]
+    mov esi, dword ptr [ebx + R_ENTRY_COUNT]
+    mov eax, dword ptr [ebx + R_ENTRY_COUNT + 4]
+    test eax, eax
+    jnz Lob_limit
+    cmp esi, OVERLAP_CAP
+    ja Lob_limit
+    lea edi, [ebx + R_OVERLAP_TABLE]
+    mov dword ptr [ebp - 16 - OB_I], 0
+Lob_fill:
+    mov eax, dword ptr [ebp - 16 - OB_I]
+    cmp eax, esi
+    jae Lob_filled
+    push 0
+    push eax
     push ebx
     call _r_locate
     add esp, 12
     test edx, edx
-    js Lco_ret
+    js Lob_ret
     push 0
     push edx
     push eax
@@ -1656,39 +1731,151 @@ Lco_check:
     call _r_parse
     add esp, 16
     test eax, eax
-    jnz Lco_ret
-        ; r14 = local offset, r15 = data offset + comp size
-    mov eax, dword ptr [ebx + R_CUR_DATA_OFFSET]
+    jnz Lob_ret
+    mov eax, dword ptr [ebp - 16 - OB_I]
+    lea eax, [eax + eax*2]
+    shl eax, 3
+    add eax, edi
+    mov ecx, dword ptr [ebx + R_CUR_LOCAL_OFFSET]
+    mov dword ptr [eax], ecx
+    mov ecx, dword ptr [ebx + R_CUR_LOCAL_OFFSET + 4]
+    mov dword ptr [eax + 4], ecx
+    mov ecx, dword ptr [ebx + R_CUR_DATA_OFFSET]
     mov edx, dword ptr [ebx + R_CUR_DATA_OFFSET + 4]
-    add eax, dword ptr [ebx + R_CUR_COMP_SIZE]
+    add ecx, dword ptr [ebx + R_CUR_COMP_SIZE]
     adc edx, dword ptr [ebx + R_CUR_COMP_SIZE + 4]
-        ; chosen start < r15 ?
-    mov ecx, dword ptr [ebp - 16 - CO_START + 4]
-    cmp ecx, edx
-    ja Lco_next
-    jb Lco_start_lt
-    mov ecx, dword ptr [ebp - 16 - CO_START]
-    cmp ecx, eax
-    jae Lco_next
-Lco_start_lt:
-        ; local offset < chosen end ?
-    mov eax, dword ptr [ebx + R_CUR_LOCAL_OFFSET]
-    mov edx, dword ptr [ebx + R_CUR_LOCAL_OFFSET + 4]
-    cmp edx, dword ptr [ebp - 16 - CO_END + 4]
-    ja Lco_next
-    jb Lco_overlap
-    cmp eax, dword ptr [ebp - 16 - CO_END]
-    jae Lco_next
-Lco_overlap:
-    mov eax, -10
-    jmp Lco_ret
-Lco_next:
-    add dword ptr [ebp - 16 - CO_CUR], 1
-    adc dword ptr [ebp - 16 - CO_CUR + 4], 0
-    jmp Lco_loop
-Lco_ok:
+    mov dword ptr [eax + 8], ecx
+    mov dword ptr [eax + 12], edx
+    mov ecx, dword ptr [ebp - 16 - OB_I]
+    mov dword ptr [eax + 16], ecx
+    mov dword ptr [eax + 20], 0
+    inc dword ptr [ebp - 16 - OB_I]
+    jmp Lob_fill
+Lob_filled:
+    mov dword ptr [ebp - 16 - OB_I], esi
+    shr dword ptr [ebp - 16 - OB_I], 1
+Lob_heap:
+    mov eax, dword ptr [ebp - 16 - OB_I]
+    test eax, eax
+    jz Lob_heap_done
+    dec eax
+    mov dword ptr [ebp - 16 - OB_I], eax
+    push esi
+    push eax
+    push edi
+    call _r_ov_sift_down
+    add esp, 12
+    jmp Lob_heap
+Lob_heap_done:
+    mov dword ptr [ebp - 16 - OB_I], esi
+Lob_sort:
+    mov eax, dword ptr [ebp - 16 - OB_I]
+    cmp eax, 1
+    jbe Lob_sorted
+    dec eax
+    mov dword ptr [ebp - 16 - OB_I], eax
+    lea edx, [eax + eax*2]
+    shl edx, 3
+    add edx, edi
+    mov ecx, dword ptr [edi]
+    xchg ecx, dword ptr [edx]
+    mov dword ptr [edi], ecx
+    mov ecx, dword ptr [edi + 4]
+    xchg ecx, dword ptr [edx + 4]
+    mov dword ptr [edi + 4], ecx
+    mov ecx, dword ptr [edi + 8]
+    xchg ecx, dword ptr [edx + 8]
+    mov dword ptr [edi + 8], ecx
+    mov ecx, dword ptr [edi + 12]
+    xchg ecx, dword ptr [edx + 12]
+    mov dword ptr [edi + 12], ecx
+    mov ecx, dword ptr [edi + 16]
+    xchg ecx, dword ptr [edx + 16]
+    mov dword ptr [edi + 16], ecx
+    mov ecx, dword ptr [edi + 20]
+    xchg ecx, dword ptr [edx + 20]
+    mov dword ptr [edi + 20], ecx
+    push eax
+    push 0
+    push edi
+    call _r_ov_sift_down
+    add esp, 12
+    jmp Lob_sort
+Lob_sorted:
+    lea edx, [ebx + R_OVERLAP_FLAGS]
+    xor ecx, ecx
+Lob_zero:
+    cmp ecx, esi
+    jae Lob_sweep
+    mov byte ptr [edx + ecx], 0
+    inc ecx
+    jmp Lob_zero
+Lob_sweep:
+    test esi, esi
+    jz Lob_mark_done
+    mov eax, dword ptr [edi + 8]
+    mov dword ptr [ebp - 16 - OB_MAXEND_LO], eax
+    mov eax, dword ptr [edi + 12]
+    mov dword ptr [ebp - 16 - OB_MAXEND_HI], eax
+    mov eax, dword ptr [edi + 16]
+    mov dword ptr [ebp - 16 - OB_MAXIDX], eax
+    mov dword ptr [ebp - 16 - OB_I], 1
+Lob_sweep_loop:
+    mov ecx, dword ptr [ebp - 16 - OB_I]
+    cmp ecx, esi
+    jae Lob_mark_done
+    lea eax, [ecx + ecx*2]
+    shl eax, 3
+    add eax, edi
+    mov ecx, dword ptr [eax]
+    mov dword ptr [ebp - 16 - OB_START_LO], ecx
+    mov ecx, dword ptr [eax + 4]
+    mov dword ptr [ebp - 16 - OB_START_HI], ecx
+    mov ecx, dword ptr [eax + 8]
+    mov dword ptr [ebp - 16 - OB_END_LO], ecx
+    mov ecx, dword ptr [eax + 12]
+    mov dword ptr [ebp - 16 - OB_END_HI], ecx
+    mov ecx, dword ptr [eax + 16]
+    mov dword ptr [ebp - 16 - OB_IDX], ecx
+    mov eax, dword ptr [ebp - 16 - OB_START_HI]
+    cmp eax, dword ptr [ebp - 16 - OB_MAXEND_HI]
+    jb Lob_mark
+    ja Lob_no_mark
+    mov eax, dword ptr [ebp - 16 - OB_START_LO]
+    cmp eax, dword ptr [ebp - 16 - OB_MAXEND_LO]
+    jb Lob_mark
+    jmp Lob_no_mark
+Lob_mark:
+    mov eax, dword ptr [ebp - 16 - OB_IDX]
+    mov byte ptr [edx + eax], 1
+    mov eax, dword ptr [ebp - 16 - OB_MAXIDX]
+    mov byte ptr [edx + eax], 1
+Lob_no_mark:
+    mov eax, dword ptr [ebp - 16 - OB_END_HI]
+    cmp eax, dword ptr [ebp - 16 - OB_MAXEND_HI]
+    jb Lob_next
+    ja Lob_update
+    mov eax, dword ptr [ebp - 16 - OB_END_LO]
+    cmp eax, dword ptr [ebp - 16 - OB_MAXEND_LO]
+    jbe Lob_next
+Lob_update:
+    mov eax, dword ptr [ebp - 16 - OB_END_LO]
+    mov dword ptr [ebp - 16 - OB_MAXEND_LO], eax
+    mov eax, dword ptr [ebp - 16 - OB_END_HI]
+    mov dword ptr [ebp - 16 - OB_MAXEND_HI], eax
+    mov eax, dword ptr [ebp - 16 - OB_IDX]
+    mov dword ptr [ebp - 16 - OB_MAXIDX], eax
+Lob_next:
+    inc dword ptr [ebp - 16 - OB_I]
+    jmp Lob_sweep_loop
+Lob_mark_done:
+    mov dword ptr [ebx + R_OVERLAP_DONE], 1
+    mov dword ptr [ebx + R_OVERLAP_DONE + 4], 0
     xor eax, eax
-Lco_ret:
+    jmp Lob_ret
+Lob_limit:
+    mov eax, -7
+Lob_ret:
     mov ebx, dword ptr [ebp - 4]
     mov esi, dword ptr [ebp - 8]
     mov edi, dword ptr [ebp - 12]
@@ -1757,22 +1944,21 @@ Leo_utf8_ok:
     and eax, 0F000h
     cmp eax, 0A000h
     je Leo_symlink
-        ; overlap check
-    mov eax, dword ptr [ebx + R_CUR_DATA_OFFSET]
-    mov edx, dword ptr [ebx + R_CUR_DATA_OFFSET + 4]
-    add eax, dword ptr [ebx + R_CUR_COMP_SIZE]
-    adc edx, dword ptr [ebx + R_CUR_COMP_SIZE + 4]
-    push edx
-    push eax
-    push dword ptr [ebx + R_CUR_LOCAL_OFFSET + 4]
-    push dword ptr [ebx + R_CUR_LOCAL_OFFSET]
-    push dword ptr [ebp - 16 - EO_IDX + 4]
-    push dword ptr [ebp - 16 - EO_IDX]
+        ; overlap check: built once per archive
+    cmp dword ptr [ebx + R_OVERLAP_DONE], 0
+    jne Leo_ov_ready
+    cmp dword ptr [ebx + R_OVERLAP_DONE + 4], 0
+    jne Leo_ov_ready
     push ebx
-    call _r_check_overlap
-    add esp, 28
+    call _r_overlap_build
+    add esp, 4
     test eax, eax
     jnz Leo_ret
+Leo_ov_ready:
+    mov eax, dword ptr [ebp - 16 - EO_IDX]
+    lea ecx, [ebx + R_OVERLAP_FLAGS]
+    cmp byte ptr [ecx + eax], 0
+    jne Leo_overlap
         ; reload the chosen entry after the scan
     push dword ptr [ebp - 16 - EO_IDX + 4]
     push dword ptr [ebp - 16 - EO_IDX]
@@ -1811,6 +1997,9 @@ Leo_no_inflate:
     jmp Leo_ret
 Leo_path:
     mov eax, -8
+    jmp Leo_ret
+Leo_overlap:
+    mov eax, -10
     jmp Leo_ret
 Leo_symlink:
     mov eax, -9

@@ -69,7 +69,11 @@ R_RESERVED EQU 212
 R_INF EQU 216
 R_INBUF EQU 40272
 R_NAMEBUF EQU 106320
-R_SIZE EQU 171856
+R_OVERLAP_DONE EQU 171856
+R_OVERLAP_TABLE EQU 171864
+R_OVERLAP_FLAGS EQU 25337688
+R_SIZE EQU 26386264
+OVERLAP_CAP EQU 1048576
 
         ; -----| entry info offsets
 INFO_NAME EQU 0
@@ -681,7 +685,7 @@ i_asmzip_reader_init:
     mov r13, rdx
     mov rdi, rbx
     xor eax, eax
-    mov ecx, R_SIZE
+    mov ecx, R_OVERLAP_TABLE
     rep stosb
     mov qword ptr [rbx + R_IO], r12
     mov qword ptr [rbx + R_LIMITS + L_MAX_ENTRIES], 1000000
@@ -988,60 +992,178 @@ Lre_arg_nopop:
     mov eax, -1
     ret
 
-        ; -----| reject entries whose footprints overlap
-        ; rdi = reader, rsi = chosen index, rdx = chosen start, rcx = chosen end
-i_r_check_overlap:
+        ; -----| sift down one entry in the overlap max-heap
+        ; rdi = table base, rsi = root, rdx = count
+i_r_ov_sift_down:
+Lsd_loop:
+    lea rax, [rsi + rsi + 1]
+    cmp rax, rdx
+    jae Lsd_done
+    lea rcx, [rax + 1]
+    cmp rcx, rdx
+    jae Lsd_have
+    mov r8, rax
+    lea r8, [r8 + r8*2]
+    shl r8, 3
+    add r8, rdi
+    mov r9, rcx
+    lea r9, [r9 + r9*2]
+    shl r9, 3
+    add r9, rdi
+    mov r10, qword ptr [r8]
+    cmp r10, qword ptr [r9]
+    jae Lsd_have
+    mov rax, rcx
+Lsd_have:
+    mov r8, rax
+    lea r8, [r8 + r8*2]
+    shl r8, 3
+    add r8, rdi
+    mov r9, rsi
+    lea r9, [r9 + r9*2]
+    shl r9, 3
+    add r9, rdi
+    mov r10, qword ptr [r9]
+    cmp r10, qword ptr [r8]
+    jae Lsd_done
+    mov r10, qword ptr [r9]
+    xchg r10, qword ptr [r8]
+    mov qword ptr [r9], r10
+    mov r10, qword ptr [r9 + 8]
+    xchg r10, qword ptr [r8 + 8]
+    mov qword ptr [r9 + 8], r10
+    mov r10, qword ptr [r9 + 16]
+    xchg r10, qword ptr [r8 + 16]
+    mov qword ptr [r9 + 16], r10
+    mov rsi, rax
+    jmp Lsd_loop
+Lsd_done:
+    ret
+
+        ; -----| build sorted entry footprints and flag overlapping entries once
+        ; rdi = reader; returns 0 or negative status
+i_r_overlap_build:
     push rbx
-    push rbp
     push r12
     push r13
     push r14
     push r15
-    sub rsp, 24
     mov rbx, rdi
-    mov qword ptr [rsp + 0], rsi
-    mov qword ptr [rsp + 8], rdx
-    mov qword ptr [rsp + 16], rcx
-    xor r12d, r12d
-Lco_loop:
-    cmp r12, qword ptr [rbx + R_ENTRY_COUNT]
-    jae Lco_ok
-    cmp r12, qword ptr [rsp + 0]
-    je Lco_next
+    mov r12, qword ptr [rbx + R_ENTRY_COUNT]
+    cmp r12, OVERLAP_CAP
+    ja Lob_limit
+    lea r13, [rbx + R_OVERLAP_TABLE]
+    xor r14d, r14d
+Lob_fill:
+    cmp r14, r12
+    jae Lob_filled
     mov rdi, rbx
-    mov rsi, r12
+    mov rsi, r14
     call i_r_locate
     test rax, rax
-    js Lco_ret
+    js Lob_ret
     mov rdi, rbx
     mov rsi, rax
     xor edx, edx
     call i_r_parse
     test eax, eax
-    jnz Lco_ret
-    mov r14, qword ptr [rbx + R_CUR_LOCAL_OFFSET]
-    mov r15, qword ptr [rbx + R_CUR_DATA_OFFSET]
-    add r15, qword ptr [rbx + R_CUR_COMP_SIZE]
-    mov rax, qword ptr [rsp + 8]
-    cmp rax, r15
-    jae Lco_next
-    mov rax, qword ptr [rsp + 16]
-    cmp r14, rax
-    jae Lco_next
-    mov eax, -10
-    jmp Lco_ret
-Lco_next:
-    inc r12
-    jmp Lco_loop
-Lco_ok:
+    jnz Lob_ret
+    mov rax, r14
+    lea rax, [rax + rax*2]
+    shl rax, 3
+    add rax, r13
+    mov rcx, qword ptr [rbx + R_CUR_LOCAL_OFFSET]
+    mov qword ptr [rax], rcx
+    mov rcx, qword ptr [rbx + R_CUR_DATA_OFFSET]
+    add rcx, qword ptr [rbx + R_CUR_COMP_SIZE]
+    mov qword ptr [rax + 8], rcx
+    mov qword ptr [rax + 16], r14
+    inc r14
+    jmp Lob_fill
+Lob_filled:
+    mov r14, r12
+    shr r14, 1
+Lob_heap:
+    test r14, r14
+    jz Lob_heap_done
+    dec r14
+    mov rdi, r13
+    mov rsi, r14
+    mov rdx, r12
+    call i_r_ov_sift_down
+    jmp Lob_heap
+Lob_heap_done:
+    mov r14, r12
+Lob_sort:
+    cmp r14, 1
+    jbe Lob_sorted
+    dec r14
+    mov rax, r14
+    lea rax, [rax + rax*2]
+    shl rax, 3
+    add rax, r13
+    mov rcx, qword ptr [r13]
+    xchg rcx, qword ptr [rax]
+    mov qword ptr [r13], rcx
+    mov rcx, qword ptr [r13 + 8]
+    xchg rcx, qword ptr [rax + 8]
+    mov qword ptr [r13 + 8], rcx
+    mov rcx, qword ptr [r13 + 16]
+    xchg rcx, qword ptr [rax + 16]
+    mov qword ptr [r13 + 16], rcx
+    mov rdi, r13
+    xor esi, esi
+    mov rdx, r14
+    call i_r_ov_sift_down
+    jmp Lob_sort
+Lob_sorted:
+    lea r15, [rbx + R_OVERLAP_FLAGS]
+    xor ecx, ecx
+Lob_zero:
+    cmp rcx, r12
+    jae Lob_sweep
+    mov byte ptr [r15 + rcx], 0
+    inc rcx
+    jmp Lob_zero
+Lob_sweep:
+    test r12, r12
+    jz Lob_mark_done
+    mov r8, qword ptr [r13 + 8]
+    mov r9, qword ptr [r13 + 16]
+    mov r14, 1
+Lob_sweep_loop:
+    cmp r14, r12
+    jae Lob_mark_done
+    mov rax, r14
+    lea rax, [rax + rax*2]
+    shl rax, 3
+    add rax, r13
+    mov rcx, qword ptr [rax]
+    mov rdx, qword ptr [rax + 8]
+    mov r10, qword ptr [rax + 16]
+    cmp rcx, r8
+    jae Lob_no_mark
+    mov byte ptr [r15 + r10], 1
+    mov byte ptr [r15 + r9], 1
+Lob_no_mark:
+    cmp rdx, r8
+    jbe Lob_next
+    mov r8, rdx
+    mov r9, r10
+Lob_next:
+    inc r14
+    jmp Lob_sweep_loop
+Lob_mark_done:
+    mov qword ptr [rbx + R_OVERLAP_DONE], 1
     xor eax, eax
-Lco_ret:
-    add rsp, 24
+    jmp Lob_ret
+Lob_limit:
+    mov eax, -7
+Lob_ret:
     pop r15
     pop r14
     pop r13
     pop r12
-    pop rbp
     pop rbx
     ret
 
@@ -1092,15 +1214,18 @@ Leo_utf8_ok:
     and eax, 0F000h
     cmp eax, 0A000h
     je Leo_symlink
-        ; overlap check
-    mov rdx, qword ptr [rbx + R_CUR_LOCAL_OFFSET]
-    mov rcx, qword ptr [rbx + R_CUR_DATA_OFFSET]
-    add rcx, qword ptr [rbx + R_CUR_COMP_SIZE]
+        ; overlap check: built once per archive
+    cmp qword ptr [rbx + R_OVERLAP_DONE], 0
+    jne Leo_ov_ready
     mov rdi, rbx
-    mov rsi, qword ptr [rsp + 0]
-    call i_r_check_overlap
+    call i_r_overlap_build
     test eax, eax
     jnz Leo_ret
+Leo_ov_ready:
+    mov rax, qword ptr [rsp + 0]
+    lea rcx, [rbx + R_OVERLAP_FLAGS]
+    cmp byte ptr [rcx + rax], 0
+    jne Leo_overlap
         ; reload the chosen entry after the scan
     mov rdi, rbx
     mov rsi, qword ptr [rsp + 0]
@@ -1131,6 +1256,9 @@ Leo_no_inflate:
     jmp Leo_ret
 Leo_path:
     mov eax, -8
+    jmp Leo_ret
+Leo_overlap:
+    mov eax, -10
     jmp Leo_ret
 Leo_symlink:
     mov eax, -9
