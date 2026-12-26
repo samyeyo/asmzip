@@ -126,93 +126,210 @@ TYPE_FUNC(asmzip_path_ok)
 # Rejects: empty, leading '/', backslash, control bytes, drive letters,
 # empty path parts, "." and ".." parts. A trailing '/' is allowed.
 SYM(asmzip_path_ok):
-    cbz x1, .Lpo_bad
-    ldrb w2, [x0]
-    cmp w2, #'/'
-    b.eq .Lpo_bad
-    cmp w2, #'\\'
-    b.eq .Lpo_bad
-    cmp x1, #2
-    b.lo .Lpo_scan_start
-    ldrb w3, [x0, #1]
-    cmp w3, #':'
-    b.ne .Lpo_scan_start
-    orr w2, w2, #0x20
-    cmp w2, #'a'
-    b.lo .Lpo_scan_start
-    cmp w2, #'z'
-    b.ls .Lpo_bad
-.Lpo_scan_start:
-    # index and part start
-    mov x2, #0
-    mov x3, #0
+    cbz x1, .Lpo_bad_nopop
+    stp x29, x30, [sp, #-64]!
+    stp x19, x20, [sp, #16]
+    stp x21, x22, [sp, #32]
+    mov x19, x0
+    mov x20, x1
+    mov x21, #0
+    mov x22, #0
 .Lpo_byte:
-    cmp x2, x1
+    cmp x21, x20
     b.eq .Lpo_end_part
-    ldrb w4, [x0, x2]
+    ldrb w4, [x19, x21]
     cbz w4, .Lpo_bad
     cmp w4, #0x20
     b.lo .Lpo_bad
     cmp w4, #0x7f
     b.eq .Lpo_bad
-    cmp w4, #'\\'
+    cmp w4, #0x5c
     b.eq .Lpo_bad
-    cmp w4, #'/'
+    cmp w4, #0x3a
+    b.eq .Lpo_bad
+    cmp w4, #0x22
+    b.eq .Lpo_bad
+    cmp w4, #0x3c
+    b.eq .Lpo_bad
+    cmp w4, #0x3e
+    b.eq .Lpo_bad
+    cmp w4, #0x7c
+    b.eq .Lpo_bad
+    cmp w4, #0x3f
+    b.eq .Lpo_bad
+    cmp w4, #0x2a
+    b.eq .Lpo_bad
+    cmp w4, #0x2f
     b.eq .Lpo_slash
-    add x2, x2, #1
+    add x21, x21, #1
     b .Lpo_byte
 .Lpo_slash:
-    # part is s[start..index)
-    sub x5, x2, x3
+    sub x5, x21, x22
     cbz x5, .Lpo_bad
-    cmp x5, #1
-    b.ne .Lpo_chk2
-    ldrb w6, [x0, x3]
-    cmp w6, #'.'
-    b.eq .Lpo_bad
-    b .Lpo_part_ok
-.Lpo_chk2:
-    cmp x5, #2
-    b.ne .Lpo_part_ok
-    ldrb w6, [x0, x3]
-    cmp w6, #'.'
-    b.ne .Lpo_part_ok
-    add x7, x3, #1
-    ldrb w6, [x0, x7]
-    cmp w6, #'.'
-    b.eq .Lpo_bad
-.Lpo_part_ok:
-    add x3, x2, #1
-    add x2, x2, #1
-    cmp x3, x1
+    add x0, x19, x22
+    mov x1, x5
+    bl po_part_ok
+    cbz w0, .Lpo_bad
+    add x22, x21, #1
+    mov x21, x22
+    cmp x21, x20
     b.lo .Lpo_byte
     b .Lpo_ok
 .Lpo_end_part:
-    # last part (no trailing slash)
-    sub x5, x2, x3
-    cbz x5, .Lpo_bad
-    cmp x5, #1
-    b.ne .Lpo_end_chk2
-    ldrb w6, [x0, x3]
-    cmp w6, #'.'
-    b.eq .Lpo_bad
-    b .Lpo_ok
-.Lpo_end_chk2:
-    cmp x5, #2
-    b.ne .Lpo_ok
-    ldrb w6, [x0, x3]
-    cmp w6, #'.'
-    b.ne .Lpo_ok
-    add x7, x3, #1
-    ldrb w6, [x0, x7]
-    cmp w6, #'.'
-    b.eq .Lpo_bad
+    sub x5, x21, x22
+    cbz x5, .Lpo_ok
+    add x0, x19, x22
+    mov x1, x5
+    bl po_part_ok
+    cbz w0, .Lpo_bad
 .Lpo_ok:
     mov w0, #1
-    ret
+    b .Lpo_ret
 .Lpo_bad:
+    mov w0, #0
+.Lpo_ret:
+    ldp x21, x22, [sp, #32]
+    ldp x19, x20, [sp, #16]
+    ldp x29, x30, [sp], #64
+    ret
+.Lpo_bad_nopop:
     mov w0, #0
     ret
 SIZE_FUNC(asmzip_path_ok)
+
+.p2align 2
+# -----| check one path part for Windows-unsafe names
+# x0 = part pointer, x1 = part length; returns 1 ok, 0 bad
+po_part_ok:
+    cbz x1, .Lpp_bad
+    cmp x1, #1
+    b.ne .Lpp_dot2
+    ldrb w2, [x0]
+    cmp w2, #0x2e
+    b.eq .Lpp_bad
+    b .Lpp_last
+.Lpp_dot2:
+    cmp x1, #2
+    b.ne .Lpp_last
+    ldrb w2, [x0]
+    cmp w2, #0x2e
+    b.ne .Lpp_last
+    ldrb w3, [x0, #1]
+    cmp w3, #0x2e
+    b.eq .Lpp_bad
+.Lpp_last:
+    add x4, x1, #-1
+    ldrb w2, [x0, x4]
+    cmp w2, #0x2e
+    b.eq .Lpp_bad
+    cmp w2, #0x20
+    b.eq .Lpp_bad
+    mov x5, #0
+.Lpp_find_dot:
+    cmp x5, x1
+    b.hs .Lpp_base_done
+    ldrb w2, [x0, x5]
+    cmp w2, #0x2e
+    b.eq .Lpp_base_done
+    add x5, x5, #1
+    b .Lpp_find_dot
+.Lpp_base_done:
+    cmp x5, #3
+    b.ne .Lpp_chk4
+    ldrb w2, [x0]
+    orr w2, w2, #0x20
+    ldrb w3, [x0, #1]
+    orr w3, w3, #0x20
+    ldrb w4, [x0, #2]
+    orr w4, w4, #0x20
+    cmp w2, #0x63
+    b.ne .Lpp_try_prn
+    cmp w3, #0x6f
+    b.ne .Lpp_try_prn
+    cmp w4, #0x6e
+    b.eq .Lpp_bad
+.Lpp_try_prn:
+    cmp w2, #0x70
+    b.ne .Lpp_try_aux
+    cmp w3, #0x72
+    b.ne .Lpp_try_aux
+    cmp w4, #0x6e
+    b.eq .Lpp_bad
+.Lpp_try_aux:
+    cmp w2, #0x61
+    b.ne .Lpp_try_nul
+    cmp w3, #0x75
+    b.ne .Lpp_try_nul
+    cmp w4, #0x78
+    b.eq .Lpp_bad
+.Lpp_try_nul:
+    cmp w2, #0x6e
+    b.ne .Lpp_good
+    cmp w3, #0x75
+    b.ne .Lpp_good
+    cmp w4, #0x6c
+    b.eq .Lpp_bad
+    b .Lpp_good
+.Lpp_chk4:
+    cmp x5, #4
+    b.ne .Lpp_chk6
+    ldrb w6, [x0, #3]
+    cmp w6, #0x31
+    b.lo .Lpp_good
+    cmp w6, #0x39
+    b.hi .Lpp_good
+    ldrb w2, [x0]
+    orr w2, w2, #0x20
+    ldrb w3, [x0, #1]
+    orr w3, w3, #0x20
+    ldrb w4, [x0, #2]
+    orr w4, w4, #0x20
+    cmp w2, #0x63
+    b.ne .Lpp_try_lpt
+    cmp w3, #0x6f
+    b.ne .Lpp_try_lpt
+    cmp w4, #0x6d
+    b.eq .Lpp_bad
+.Lpp_try_lpt:
+    cmp w2, #0x6c
+    b.ne .Lpp_good
+    cmp w3, #0x70
+    b.ne .Lpp_good
+    cmp w4, #0x74
+    b.eq .Lpp_bad
+    b .Lpp_good
+.Lpp_chk6:
+    cmp x5, #6
+    b.ne .Lpp_good
+    ldrb w2, [x0]
+    orr w2, w2, #0x20
+    cmp w2, #0x63
+    b.ne .Lpp_good
+    ldrb w2, [x0, #1]
+    orr w2, w2, #0x20
+    cmp w2, #0x6c
+    b.ne .Lpp_good
+    ldrb w2, [x0, #2]
+    orr w2, w2, #0x20
+    cmp w2, #0x6f
+    b.ne .Lpp_good
+    ldrb w2, [x0, #3]
+    orr w2, w2, #0x20
+    cmp w2, #0x63
+    b.ne .Lpp_good
+    ldrb w2, [x0, #4]
+    orr w2, w2, #0x20
+    cmp w2, #0x6b
+    b.ne .Lpp_good
+    ldrb w2, [x0, #5]
+    cmp w2, #0x24
+    b.eq .Lpp_bad
+.Lpp_good:
+    mov w0, #1
+    ret
+.Lpp_bad:
+    mov w0, #0
+    ret
+SIZE_FUNC(po_part_ok)
 
 GNU_STACK_NOTE

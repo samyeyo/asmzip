@@ -119,96 +119,216 @@ asmzip_utf8_valid:
 .globl asmzip_path_ok
 .hidden asmzip_path_ok
 # -----| return 1 when the entry name is a safe relative path, 0 otherwise
-# Rejects: empty, leading '/', backslash, control bytes, drive letters,
-# empty path parts, "." and ".." parts. A trailing '/' is allowed.
+# Rejects: empty, leading '/', backslash, control bytes, colons, Windows
+# invalid characters, reserved device names, empty parts, "." and ".." parts,
+# and parts ending in a dot or space. A trailing '/' is allowed.
 .type asmzip_path_ok, @function
 asmzip_path_ok:
     test rsi, rsi
-    jz .Lpo_bad
-    cmp byte ptr [rdi], '/'
-    je .Lpo_bad
-    cmp byte ptr [rdi], '\\'
-    je .Lpo_bad
-    # drive letter: s[0] alpha and s[1] == ':'
-    cmp rsi, 2
-    jb .Lpo_scan_start
-    cmp byte ptr [rdi + 1], ':'
-    jne .Lpo_scan_start
-    movzx eax, byte ptr [rdi]
-    or eax, 0x20
-    cmp eax, 'a'
-    jb .Lpo_scan_start
-    cmp eax, 'z'
-    jbe .Lpo_bad
-.Lpo_scan_start:
-    # index
+    jz .Lpo_bad_nopop
+    push rbx
+    push r12
+    sub rsp, 8
+    mov rbx, rdi
+    mov r12, rsi
     xor ecx, ecx
-    # part start
     xor edx, edx
 .Lpo_byte:
-    cmp rcx, rsi
+    cmp rcx, r12
     je .Lpo_end_part
-    movzx eax, byte ptr [rdi + rcx]
+    movzx eax, byte ptr [rbx + rcx]
     test eax, eax
     jz .Lpo_bad
     cmp eax, 0x20
     jb .Lpo_bad
     cmp eax, 0x7f
     je .Lpo_bad
-    cmp eax, '\\'
+    cmp eax, 0x5c
     je .Lpo_bad
-    cmp eax, '/'
+    cmp eax, 0x3a
+    je .Lpo_bad
+    cmp eax, 0x22
+    je .Lpo_bad
+    cmp eax, 0x3c
+    je .Lpo_bad
+    cmp eax, 0x3e
+    je .Lpo_bad
+    cmp eax, 0x7c
+    je .Lpo_bad
+    cmp eax, 0x3f
+    je .Lpo_bad
+    cmp eax, 0x2a
+    je .Lpo_bad
+    cmp eax, 0x2f
     je .Lpo_slash
     inc rcx
     jmp .Lpo_byte
 .Lpo_slash:
-    # part is s[rdx..rcx)
     mov r8, rcx
     sub r8, rdx
-    # empty part
     jz .Lpo_bad
-    cmp r8, 1
-    jne .Lpo_chk2
-    cmp byte ptr [rdi + rdx], '.'
-    je .Lpo_bad
-    jmp .Lpo_part_ok
-.Lpo_chk2:
-    cmp r8, 2
-    jne .Lpo_part_ok
-    cmp byte ptr [rdi + rdx], '.'
-    jne .Lpo_part_ok
-    cmp byte ptr [rdi + rdx + 1], '.'
-    je .Lpo_bad
-.Lpo_part_ok:
+    lea rdi, [rbx + rdx]
+    mov rsi, r8
+    call po_part_ok
+    test eax, eax
+    jz .Lpo_bad
     lea rdx, [rcx + 1]
-    inc rcx
-    cmp rdx, rsi
+    mov rcx, rdx
+    cmp rcx, r12
     jb .Lpo_byte
-    # trailing slash at end
     jmp .Lpo_ok
 .Lpo_end_part:
-    # last part (no trailing slash)
     mov r8, rcx
     sub r8, rdx
+    jz .Lpo_ok
+    lea rdi, [rbx + rdx]
+    mov rsi, r8
+    call po_part_ok
+    test eax, eax
     jz .Lpo_bad
-    cmp r8, 1
-    jne .Lpo_end_chk2
-    cmp byte ptr [rdi + rdx], '.'
-    je .Lpo_bad
-    jmp .Lpo_ok
-.Lpo_end_chk2:
-    cmp r8, 2
-    jne .Lpo_ok
-    cmp byte ptr [rdi + rdx], '.'
-    jne .Lpo_ok
-    cmp byte ptr [rdi + rdx + 1], '.'
-    je .Lpo_bad
 .Lpo_ok:
     mov eax, 1
-    ret
+    jmp .Lpo_ret
 .Lpo_bad:
+    xor eax, eax
+.Lpo_ret:
+    add rsp, 8
+    pop r12
+    pop rbx
+    ret
+.Lpo_bad_nopop:
     xor eax, eax
     ret
 .size asmzip_path_ok, .-asmzip_path_ok
+
+# -----| check one path part for Windows-unsafe names
+# rdi = part pointer, rsi = part length; returns 1 ok, 0 bad
+.type po_part_ok, @function
+po_part_ok:
+    test rsi, rsi
+    jz .Lpp_bad
+    cmp rsi, 1
+    jne .Lpp_dot2
+    cmp byte ptr [rdi], '.'
+    je .Lpp_bad
+    jmp .Lpp_last
+.Lpp_dot2:
+    cmp rsi, 2
+    jne .Lpp_last
+    cmp byte ptr [rdi], '.'
+    jne .Lpp_last
+    cmp byte ptr [rdi + 1], '.'
+    je .Lpp_bad
+.Lpp_last:
+    movzx eax, byte ptr [rdi + rsi - 1]
+    cmp al, '.'
+    je .Lpp_bad
+    cmp al, ' '
+    je .Lpp_bad
+    xor ecx, ecx
+.Lpp_find_dot:
+    cmp rcx, rsi
+    jae .Lpp_base_done
+    cmp byte ptr [rdi + rcx], '.'
+    je .Lpp_base_done
+    inc rcx
+    jmp .Lpp_find_dot
+.Lpp_base_done:
+    cmp rcx, 3
+    jne .Lpp_chk4
+    movzx eax, byte ptr [rdi]
+    or eax, 0x20
+    movzx edx, byte ptr [rdi + 1]
+    or edx, 0x20
+    movzx r8d, byte ptr [rdi + 2]
+    or r8d, 0x20
+    cmp eax, 'c'
+    jne .Lpp_try_prn
+    cmp edx, 'o'
+    jne .Lpp_try_prn
+    cmp r8d, 'n'
+    je .Lpp_bad
+.Lpp_try_prn:
+    cmp eax, 'p'
+    jne .Lpp_try_aux
+    cmp edx, 'r'
+    jne .Lpp_try_aux
+    cmp r8d, 'n'
+    je .Lpp_bad
+.Lpp_try_aux:
+    cmp eax, 'a'
+    jne .Lpp_try_nul
+    cmp edx, 'u'
+    jne .Lpp_try_nul
+    cmp r8d, 'x'
+    je .Lpp_bad
+.Lpp_try_nul:
+    cmp eax, 'n'
+    jne .Lpp_good
+    cmp edx, 'u'
+    jne .Lpp_good
+    cmp r8d, 'l'
+    je .Lpp_bad
+    jmp .Lpp_good
+.Lpp_chk4:
+    cmp rcx, 4
+    jne .Lpp_chk6
+    movzx eax, byte ptr [rdi + 3]
+    cmp al, '1'
+    jb .Lpp_good
+    cmp al, '9'
+    ja .Lpp_good
+    movzx eax, byte ptr [rdi]
+    or eax, 0x20
+    movzx edx, byte ptr [rdi + 1]
+    or edx, 0x20
+    movzx r8d, byte ptr [rdi + 2]
+    or r8d, 0x20
+    cmp eax, 'c'
+    jne .Lpp_try_lpt
+    cmp edx, 'o'
+    jne .Lpp_try_lpt
+    cmp r8d, 'm'
+    je .Lpp_bad
+.Lpp_try_lpt:
+    cmp eax, 'l'
+    jne .Lpp_good
+    cmp edx, 'p'
+    jne .Lpp_good
+    cmp r8d, 't'
+    je .Lpp_bad
+    jmp .Lpp_good
+.Lpp_chk6:
+    cmp rcx, 6
+    jne .Lpp_good
+    movzx eax, byte ptr [rdi]
+    or eax, 0x20
+    cmp al, 'c'
+    jne .Lpp_good
+    movzx eax, byte ptr [rdi + 1]
+    or eax, 0x20
+    cmp al, 'l'
+    jne .Lpp_good
+    movzx eax, byte ptr [rdi + 2]
+    or eax, 0x20
+    cmp al, 'o'
+    jne .Lpp_good
+    movzx eax, byte ptr [rdi + 3]
+    or eax, 0x20
+    cmp al, 'c'
+    jne .Lpp_good
+    movzx eax, byte ptr [rdi + 4]
+    or eax, 0x20
+    cmp al, 'k'
+    jne .Lpp_good
+    cmp byte ptr [rdi + 5], '$'
+    je .Lpp_bad
+.Lpp_good:
+    mov eax, 1
+    ret
+.Lpp_bad:
+    xor eax, eax
+    ret
+.size po_part_ok, .-po_part_ok
 
 .section .note.GNU-stack,"",@progbits
