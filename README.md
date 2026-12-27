@@ -45,7 +45,7 @@ On macOS, the linker also uses `-Wl,-bind_at_load`, `-Wl,-dead_strip`, and moves
 
 | Library | Zip (ms) | Unzip (ms) | Archive (bytes) | Ratio | Zip + Unzip (bytes) |
 |---|---:|---:|---:|---:|---:|
-| asmzip | 38.84 | 8.26 | 626,764 | 3.5x | 69,704 |
+| asmzip | 38.84 | 8.26 | 626,764 | 3.5x | 69,752 |
 | miniz | 93.78 | 12.46 | 598,856 | 3.7x | 87,280 |
 | miniz+kubazip | 93.61 | 12.50 | 598,948 | 3.7x | 106,216 |
 | zlib+minizip | 72.24 | 8.05 | 599,706 | 3.7x | 104,216 |

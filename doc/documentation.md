@@ -139,6 +139,9 @@ asmzip_writer_done
 You can have only one entry open at a time. You cannot add entries after
 `asmzip_writer_done`.
 
+If a write, compression, or limit error leaves an entry incomplete, the
+writer marks itself as failed. Later calls return the same error.
+
 ### asmzip_writer_opts
 
 ```c
@@ -234,6 +237,7 @@ Returns `0` on success, or a negative error code:
   ZIP64 is off or in auto mode.
 - `ASMZIP_ERR_STATE`: an entry is already open, or the archive is done.
 - `ASMZIP_ERR_IO`: the output callback failed.
+- The saved error from an earlier failed writer call.
 
 #### `int asmzip_entry_write(void *mem, const void *data, size_t len)`
 
@@ -245,7 +249,8 @@ compresses or stores the bytes, updates the CRC-32, and counts sizes.
 - Folder entries reject data with `ASMZIP_ERR_ARG`.
 - Returns `0` on success, `ASMZIP_ERR_STATE` if no entry is open,
   `ASMZIP_ERR_IO` if the output callback failed, or `ASMZIP_ERR_LIMIT` for a
-  stored entry that does not fit in a 32-bit size.
+  stored entry that does not fit in a 32-bit size. On an error, the writer
+  stays failed and later calls return the same error.
 
 #### `int asmzip_entry_end(void *mem)`
 
@@ -254,8 +259,8 @@ patches the local header when `seek_write` is set, or writes a data descriptor
 when `seek_write` is `NULL`.
 
 Call it once for every `asmzip_entry_begin`. Returns `0` on success,
-`ASMZIP_ERR_STATE` if no entry is open, or `ASMZIP_ERR_IO` if the output
-callback failed.
+`ASMZIP_ERR_STATE` if no entry is open, `ASMZIP_ERR_IO` if the output
+callback failed, or the saved error from an earlier failed call.
 
 #### `int asmzip_writer_done(void *mem)`
 
@@ -269,7 +274,8 @@ a ZIP64 end record when needed.
   do not want a partial archive.
 
 Returns `0` on success, `ASMZIP_ERR_STATE` if an entry is open or the archive
-is already done, or `ASMZIP_ERR_IO` if the output callback failed.
+is already done, `ASMZIP_ERR_IO` if the output callback failed, or the saved
+error from an earlier failed call.
 
 ### Writer limits
 
@@ -502,7 +508,8 @@ Add the regular file `fs_path` to the archive as a new entry named `name`.
 - `opts` is optional. With `NULL`, the helper uses the writer defaults and
   the DOS time and attributes from the source file. With a struct, the helper
   passes it to `asmzip_entry_begin`.
-- On a write error, the helper ends the failed entry and returns the error.
+- On a read or write error, the helper marks the writer failed, does not end
+  the entry, and returns the error.
 - The helper does not add a folder entry for the name.
 
 Links the file in `asmzip_filew.o`.
@@ -536,7 +543,7 @@ policy checks.
 - `ASMZIP_ZIP64_AUTO` (the default) uses 32-bit entry fields. A value that
   does not fit returns `ASMZIP_ERR_LIMIT`. The end record and central
   directory use ZIP64 when the directory offset or size is above 32 bits, or
-  when the entry count is above 65,535.
+  when the entry count is 65,535 or more.
 - `ASMZIP_ZIP64_ALWAYS` gives every entry a ZIP64 extra field and writes
   version 45. Use it to write entries or offsets above 4 GiB.
 - `ASMZIP_ZIP64_NEVER` turns ZIP64 off. Anything that needs it returns
