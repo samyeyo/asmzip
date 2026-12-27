@@ -261,6 +261,18 @@ static void test_writer_errors(void) {
     CHECK_EQ(asmzip_writer_done(W), 0, "done");
     CHECK_EQ(asmzip_entry_begin(W, "late.txt", 8, NULL), ASMZIP_ERR_STATE, "begin after done");
     CHECK_EQ(asmzip_writer_done(W), ASMZIP_ERR_STATE, "done twice");
+    /* a write failure leaves the writer failed */
+    r = writer_setup(1, 0, ASMZIP_METHOD_STORE);
+    CHECK_EQ(r, 0, "fail setup");
+    CHECK_EQ(asmzip_entry_begin(W, "fail.bin", 8, NULL), 0, "fail begin");
+    size_t saved_cap = out_mem.cap;
+    out_mem.cap = out_mem.pos + 1;
+    CHECK_EQ(asmzip_entry_write(W, "hello", 5), ASMZIP_ERR_IO, "write io fail");
+    CHECK_EQ(asmzip_entry_end(W), ASMZIP_ERR_IO, "end after io fail");
+    CHECK_EQ(asmzip_writer_done(W), ASMZIP_ERR_IO, "done after io fail");
+    CHECK_EQ(asmzip_entry_begin(W, "next.txt", 8, NULL), ASMZIP_ERR_IO, "begin after io fail");
+    CHECK_EQ(asmzip_entry_write(W, "x", 1), ASMZIP_ERR_IO, "write after io fail");
+    out_mem.cap = saved_cap;
     r = writer_setup(1, 0, ASMZIP_METHOD_STORE);
     CHECK_EQ(r, 0, "init store default");
     CHECK_EQ(asmzip_entry_begin(W, "stored.txt", 10, NULL), 0, "begin store default");
@@ -274,6 +286,41 @@ static void test_writer_errors(void) {
     CHECK_EQ(sinfo.method, ASMZIP_METHOD_STORE, "store default method");
     CHECK_EQ(sinfo.comp_size, 3, "store default size");
     printf("ok writer errors\n");
+}
+
+static void test_max_entries(void) {
+    static uint8_t bigbuf[8 << 20];
+    static asmzip_io wio;
+    memio m;
+    memset(&m, 0, sizeof m);
+    m.buf = bigbuf;
+    m.cap = sizeof bigbuf;
+    io_init(&wio, &m, 1);
+    asmzip_writer_opts o;
+    memset(&o, 0, sizeof o);
+    o.struct_size = sizeof o;
+    o.default_method = ASMZIP_METHOD_STORE;
+    CHECK_EQ(asmzip_writer_init(W, &wio, &o), 0, "max init");
+    int r = 0;
+    for (uint32_t i = 0; i < 65535; i++) {
+        r = asmzip_entry_begin(W, "a", 1, NULL);
+        if (r) break;
+        r = asmzip_entry_end(W);
+        if (r) break;
+    }
+    CHECK_EQ(r, 0, "max 65535 entries");
+    CHECK_EQ(asmzip_entry_begin(W, "b", 1, NULL), ASMZIP_ERR_LIMIT, "max 65536 rejected");
+    CHECK_EQ(asmzip_writer_done(W), 0, "max done");
+    memio rm;
+    memset(&rm, 0, sizeof rm);
+    rm.buf = bigbuf;
+    rm.len = m.len;
+    rm.cap = m.len;
+    asmzip_io rio;
+    io_init(&rio, &rm, 0);
+    CHECK_EQ(asmzip_reader_init(R, &rio, NULL), 0, "max reader init");
+    CHECK_EQ(asmzip_reader_count(R), 65535, "max count");
+    printf("ok max entries\n");
 }
 
 static void test_reader_mutations(void) {
@@ -529,6 +576,13 @@ static void test_file_helpers(void) {
 #endif
     /* non-regular source file */
     CHECK_EQ(asmzip_entry_fwrite(W, src, "late", 4, NULL), ASMZIP_ERR_STATE, "writer done state");
+    /* fwrite failure does not finalize the entry */
+    r = writer_setup(1, 0, ASMZIP_METHOD_STORE);
+    CHECK_EQ(r, 0, "fwrite fail setup");
+    out_mem.cap = 64;
+    CHECK_EQ(asmzip_entry_fwrite(W, src, "partial.bin", 11, NULL), ASMZIP_ERR_IO, "fwrite write fail");
+    CHECK_EQ(asmzip_entry_end(W), ASMZIP_ERR_IO, "fwrite did not finalize");
+    CHECK_EQ(asmzip_writer_done(W), ASMZIP_ERR_IO, "fwrite done fails");
     unlink(src); unlink(out);
     printf("ok file helpers\n");
 }
@@ -766,6 +820,7 @@ int main(void) {
     test_roundtrip(1, ASMZIP_ZIP64_ALWAYS, "patch+zip64");
     test_roundtrip(0, ASMZIP_ZIP64_ALWAYS, "descriptor+zip64");
     test_writer_errors();
+    test_max_entries();
     test_reader_mutations();
     test_file_helpers();
     test_security_fread();
