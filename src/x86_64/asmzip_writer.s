@@ -555,6 +555,7 @@ asmzip_entry_write:
     mov eax, dword ptr [rbx + W_STATE]
     cmp eax, 1
     je .Lew_ready
+    test eax, eax
     js .Lew_ret
     jmp .Lew_state
 .Lew_ready:
@@ -695,6 +696,7 @@ asmzip_entry_end:
     mov eax, dword ptr [rbx + W_STATE]
     cmp eax, 1
     je .Lee_ready
+    test eax, eax
     js .Lee_ret
     jmp .Lee_state
 .Lee_ready:
