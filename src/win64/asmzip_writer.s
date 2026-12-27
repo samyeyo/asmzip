@@ -105,6 +105,7 @@ i_w_write:
     pop rbx
     ret
 .Lww_fail:
+    mov dword ptr [rbx + W_STATE], -2
     mov eax, -2
     add rsp, 8
     pop r13
@@ -117,7 +118,9 @@ i_w_write:
 # -----| move output position (needs io->seek_write)
 # rdi = writer, rsi = offset; returns 0 or ASMZIP_ERR_IO
 i_w_seek:
-    mov rax, qword ptr [rdi + W_IO]
+    push rbx
+    mov rbx, rdi
+    mov rax, qword ptr [rbx + W_IO]
     mov rdi, qword ptr [rax + IO_CTX]
     mov rax, qword ptr [rax + IO_SEEK_WRITE]
     test rax, rax
@@ -125,15 +128,37 @@ i_w_seek:
     mov r10, rax
     mov rdx, rsi
     mov rcx, rdi
-    sub rsp, 40
+    sub rsp, 32
     call r10
-    add rsp, 40
+    add rsp, 32
     test eax, eax
     jnz .Lws_fail
     xor eax, eax
+    pop rbx
     ret
 .Lws_fail:
+    mov dword ptr [rbx + W_STATE], -2
     mov eax, -2
+    pop rbx
+    ret
+
+.globl i_asmzip_writer_fail
+# -----| mark writer failed; keep the first error
+i_asmzip_writer_fail:
+    test rdi, rdi
+    jz .Lwf_arg
+    test esi, esi
+    js .Lwf_neg
+    mov esi, -1
+.Lwf_neg:
+    cmp dword ptr [rdi + W_STATE], 0
+    jl .Lwf_ret
+    mov dword ptr [rdi + W_STATE], esi
+.Lwf_ret:
+    mov eax, esi
+    ret
+.Lwf_arg:
+    mov eax, -1
     ret
 
 .globl i_asmzip_writer_size
@@ -235,8 +260,12 @@ i_asmzip_entry_begin:
     mov r12, rsi
     mov r13, rdx
     mov r14, rcx
-    cmp dword ptr [rbx + W_STATE], 0
-    jne .Leb_state
+    mov eax, dword ptr [rbx + W_STATE]
+    test eax, eax
+    jz .Leb_ready
+    js .Leb_ret
+    jmp .Leb_state
+.Leb_ready:
     test r12, r12
     jz .Leb_arg
     test r13, r13
@@ -477,6 +506,7 @@ i_asmzip_entry_begin:
     xor eax, eax
     jmp .Leb_ret
 .Leb_def_err:
+    mov dword ptr [rbx + W_STATE], -13
     mov eax, -13
     jmp .Leb_ret
 .Leb_state:
@@ -519,8 +549,12 @@ i_asmzip_entry_write:
     push r15
     sub rsp, 72
     mov rbx, rdi
-    cmp dword ptr [rbx + W_STATE], 1
-    jne .Lew_state
+    mov eax, dword ptr [rbx + W_STATE]
+    cmp eax, 1
+    je .Lew_ready
+    js .Lew_ret
+    jmp .Lew_state
+.Lew_ready:
     test rdx, rdx
     jz .Lew_ok
     test rsi, rsi
@@ -598,6 +632,7 @@ i_asmzip_entry_write:
     jnz .Lew_ret
     jmp .Lew_dloop
 .Lew_def_err:
+    mov dword ptr [rbx + W_STATE], -13
     mov eax, -13
     jmp .Lew_ret
 .Lew_dloop_done:
@@ -624,6 +659,7 @@ i_asmzip_entry_write:
     mov eax, -1
     jmp .Lew_ret
 .Lew_limit:
+    mov dword ptr [rbx + W_STATE], -7
     mov eax, -7
 .Lew_ret:
     add rsp, 72
@@ -651,8 +687,12 @@ i_asmzip_entry_end:
     push r15
     sub rsp, 88
     mov rbx, rdi
-    cmp dword ptr [rbx + W_STATE], 1
-    jne .Lee_state
+    mov eax, dword ptr [rbx + W_STATE]
+    cmp eax, 1
+    je .Lee_ready
+    js .Lee_ret
+    jmp .Lee_state
+.Lee_ready:
     cmp dword ptr [rbx + W_METHOD], 8
     jne .Lee_after_deflate
     mov qword ptr [rsp + 8], 0
@@ -692,6 +732,7 @@ i_asmzip_entry_end:
     je .Lee_deferr
     jmp .Lee_floop
 .Lee_deferr:
+    mov dword ptr [rbx + W_STATE], -13
     mov eax, -13
     jmp .Lee_ret
 .Lee_after_deflate:
@@ -802,6 +843,7 @@ i_asmzip_entry_end:
     mov eax, -12
     jmp .Lee_ret
 .Lee_limit:
+    mov dword ptr [rbx + W_STATE], -7
     mov eax, -7
 .Lee_ret:
     add rsp, 88
@@ -829,13 +871,17 @@ i_asmzip_writer_done:
     push r15
     sub rsp, 152
     mov rbx, rdi
-    cmp dword ptr [rbx + W_STATE], 0
-    jne .Lwd_state
+    mov eax, dword ptr [rbx + W_STATE]
+    test eax, eax
+    jz .Lwd_ready
+    js .Lwd_ret
+    jmp .Lwd_state
+.Lwd_ready:
     # NEVER: reject before writing the central directory
     cmp dword ptr [rbx + W_ZIP64_MODE], 2
     jne .Lwd_cd_start
     cmp qword ptr [rbx + W_ENTRY_COUNT], 65535
-    ja .Lwd_limit
+    jae .Lwd_limit
     mov rax, qword ptr [rbx + W_OUT_POS]
     mov rcx, 0xFFFFFFFF
     cmp rax, rcx
@@ -899,6 +945,7 @@ i_asmzip_writer_done:
     mov eax, 28
     jmp .Lwd_cd_sizes_done
 .Lwd_cd_offset_bad:
+    mov dword ptr [rbx + W_STATE], -7
     mov eax, -7
     jmp .Lwd_ret
 .Lwd_cd_sizes_done:
@@ -948,7 +995,7 @@ i_asmzip_writer_done:
     cmp byte ptr [rbx + W_ZIP64_ANY], 0
     jne .Lwd_use_z64
     cmp qword ptr [rbx + W_ENTRY_COUNT], 65535
-    ja .Lwd_use_z64
+    jae .Lwd_use_z64
     mov rax, qword ptr [rbx + W_CD_OFFSET]
     mov rcx, 0xFFFFFFFF
     cmp rax, rcx
@@ -1033,6 +1080,7 @@ i_asmzip_writer_done:
     mov eax, -12
     jmp .Lwd_ret
 .Lwd_limit:
+    mov dword ptr [rbx + W_STATE], -7
     mov eax, -7
 .Lwd_ret:
     add rsp, 152
@@ -1165,3 +1213,4 @@ WIN_WRAP4 asmzip_entry_begin
 WIN_WRAP3 asmzip_entry_write
 WIN_WRAP1 asmzip_entry_end
 WIN_WRAP1 asmzip_writer_done
+WIN_WRAP2 asmzip_writer_fail

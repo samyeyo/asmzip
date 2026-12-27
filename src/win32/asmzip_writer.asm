@@ -185,6 +185,7 @@ _w_write:
     pop ebp
     ret
 Lww_fail:
+    mov dword ptr [ebx + W_STATE], -2
     mov eax, -2
     mov ebx, dword ptr [ebp - 4]
     mov esi, dword ptr [ebp - 8]
@@ -228,12 +229,36 @@ _w_seek:
     pop ebp
     ret
 Lws_fail:
+    mov eax, dword ptr [ebp + 8]
+    mov dword ptr [eax + W_STATE], -2
     mov eax, -2
     mov ebx, dword ptr [ebp - 4]
     mov esi, dword ptr [ebp - 8]
     mov edi, dword ptr [ebp - 12]
     mov esp, ebp
     pop ebp
+    ret
+
+        PUBLIC _asmzip_writer_fail
+        ; -----| mark writer failed; keep the first error
+        ; args: writer, status; returns status or ASMZIP_ERR_ARG
+_asmzip_writer_fail:
+    mov eax, dword ptr [esp + 4]
+    test eax, eax
+    jz Lwf_arg
+    mov ecx, dword ptr [esp + 8]
+    test ecx, ecx
+    js Lwf_neg
+    mov ecx, -1
+Lwf_neg:
+    cmp dword ptr [eax + W_STATE], 0
+    jl Lwf_ret
+    mov dword ptr [eax + W_STATE], ecx
+Lwf_ret:
+    mov eax, ecx
+    ret
+Lwf_arg:
+    mov eax, -1
     ret
 
         PUBLIC _asmzip_writer_size
@@ -362,8 +387,12 @@ _asmzip_entry_begin:
     jz Leb_arg
     mov esi, dword ptr [ebp + 12]
     mov edi, dword ptr [ebp + 16]
-    cmp dword ptr [ebx + W_STATE], 0
-    jne Leb_state
+    mov eax, dword ptr [ebx + W_STATE]
+    test eax, eax
+    jz Leb_ready
+    js Leb_ret
+    jmp Leb_state
+Leb_ready:
     test esi, esi
     jz Leb_arg
     test edi, edi
@@ -643,6 +672,7 @@ Leb_no_deflate:
     xor eax, eax
     jmp Leb_ret
 Leb_def_err:
+    mov dword ptr [ebx + W_STATE], -13
     mov eax, -13
     jmp Leb_ret
 Leb_state:
@@ -689,8 +719,12 @@ _asmzip_entry_write:
     mov ebx, dword ptr [ebp + 8]
     test ebx, ebx
     jz Lew_arg
-    cmp dword ptr [ebx + W_STATE], 1
-    jne Lew_state
+    mov eax, dword ptr [ebx + W_STATE]
+    cmp eax, 1
+    je Lew_ready
+    js Lew_ret
+    jmp Lew_state
+Lew_ready:
     mov eax, dword ptr [ebp + 16]
     test eax, eax
     jz Lew_ok
@@ -787,6 +821,7 @@ Lew_comp_ok:
     jnz Lew_ret
     jmp Lew_dloop
 Lew_def_err:
+    mov dword ptr [ebx + W_STATE], -13
     mov eax, -13
     jmp Lew_ret
 Lew_dloop_done:
@@ -815,6 +850,7 @@ Lew_arg:
     mov eax, -1
     jmp Lew_ret
 Lew_limit:
+    mov dword ptr [ebx + W_STATE], -7
     mov eax, -7
 Lew_ret:
     mov ebx, dword ptr [ebp - 4]
@@ -847,8 +883,12 @@ _asmzip_entry_end:
     mov ebx, dword ptr [ebp + 8]
     test ebx, ebx
     jz Lee_arg
-    cmp dword ptr [ebx + W_STATE], 1
-    jne Lee_state
+    mov eax, dword ptr [ebx + W_STATE]
+    cmp eax, 1
+    je Lee_ready
+    js Lee_ret
+    jmp Lee_state
+Lee_ready:
     cmp dword ptr [ebx + W_METHOD], 8
     jne Lee_after_deflate
     mov dword ptr [ebp - 16 - EE_NEXTIN], 0
@@ -897,6 +937,7 @@ Lee_fno_out:
     je Lee_deferr
     jmp Lee_floop
 Lee_deferr:
+    mov dword ptr [ebx + W_STATE], -13
     mov eax, -13
     jmp Lee_ret
 Lee_after_deflate:
@@ -1049,6 +1090,7 @@ Lee_state:
     mov eax, -12
     jmp Lee_ret
 Lee_limit:
+    mov dword ptr [ebx + W_STATE], -7
     mov eax, -7
 Lee_ret:
     mov ebx, dword ptr [ebp - 4]
@@ -1086,15 +1128,19 @@ _asmzip_writer_done:
     mov ebx, dword ptr [ebp + 8]
     test ebx, ebx
     jz Lwd_arg
-    cmp dword ptr [ebx + W_STATE], 0
-    jne Lwd_state
+    mov eax, dword ptr [ebx + W_STATE]
+    test eax, eax
+    jz Lwd_ready
+    js Lwd_ret
+    jmp Lwd_state
+Lwd_ready:
         ; NEVER: reject before writing the central directory
     cmp dword ptr [ebx + W_ZIP64_MODE], 2
     jne Lwd_cd_start
     cmp dword ptr [ebx + W_ENTRY_COUNT + 4], 0
     jne Lwd_limit
     cmp dword ptr [ebx + W_ENTRY_COUNT], 65535
-    ja Lwd_limit
+    jae Lwd_limit
     cmp dword ptr [ebx + W_OUT_POS + 4], 0
     jne Lwd_limit
 Lwd_cd_start:
@@ -1163,6 +1209,7 @@ Lwd_cd_z64:
     mov eax, 28
     jmp Lwd_cd_sizes_done
 Lwd_cd_offset_bad:
+    mov dword ptr [ebx + W_STATE], -7
     mov eax, -7
     jmp Lwd_ret
 Lwd_cd_sizes_done:
@@ -1226,7 +1273,7 @@ Lwd_cd_done:
     cmp dword ptr [ebx + W_ENTRY_COUNT + 4], 0
     jne Lwd_use_z64
     cmp dword ptr [ebx + W_ENTRY_COUNT], 65535
-    ja Lwd_use_z64
+    jae Lwd_use_z64
     cmp dword ptr [ebx + W_CD_OFFSET + 4], 0
     jne Lwd_use_z64
     mov eax, dword ptr [ebx + W_OUT_POS]
@@ -1345,6 +1392,7 @@ Lwd_state:
     mov eax, -12
     jmp Lwd_ret
 Lwd_limit:
+    mov dword ptr [ebx + W_STATE], -7
     mov eax, -7
 Lwd_ret:
     mov ebx, dword ptr [ebp - 4]

@@ -101,6 +101,8 @@ w_write
         mov w0, #0
         b Lww_ret
 Lww_fail
+        mov w9, #-2
+        STR32 w9, x19, W_STATE
         mov w0, #-2
 Lww_ret
         ldp x19, x20, [sp, #16]
@@ -114,18 +116,45 @@ Lww_ok
 ; -----| move output position (needs io->seek_write)
 ; x0 = writer, x1 = offset; returns 0 or ASMZIP_ERR_IO
 w_seek
-        LDR64 x9, x0, W_IO
+        stp x29, x30, [sp, #-32]!
+        str x19, [sp, #16]
+        mov x19, x0
+        LDR64 x9, x19, W_IO
         LDR64 x10, x9, IO_SEEK_WRITE
         cbz x10, Lws_fail
         LDR64 x0, x9, IO_CTX
-        stp x29, x30, [sp, #-16]!
         blr x10
-        ldp x29, x30, [sp], #16
         cbnz w0, Lws_fail
         mov w0, #0
-        ret
+        b Lws_ret
 Lws_fail
+        mov w9, #-2
+        STR32 w9, x19, W_STATE
         mov w0, #-2
+Lws_ret
+        ldr x19, [sp, #16]
+        ldp x29, x30, [sp], #32
+        ret
+
+        ALIGN 4
+; -----| mark writer failed; keep the first error
+; x0 = writer, w1 = status; returns status or ASMZIP_ERR_ARG
+asmzip_writer_fail
+        EXPORT asmzip_writer_fail
+        cbz x0, Lwf_arg
+        cmp w1, #0
+        blt Lwf_neg
+        mov w1, #-1
+Lwf_neg
+        LDR32 w9, x0, W_STATE
+        cmp w9, #0
+        blt Lwf_ret
+        STR32 w1, x0, W_STATE
+Lwf_ret
+        mov w0, w1
+        ret
+Lwf_arg
+        mov w0, #-1
         ret
 
         ALIGN 4
@@ -234,7 +263,12 @@ asmzip_entry_begin
         mov x21, x2
         mov x22, x3
         LDR32 w9, x19, W_STATE
-        cbnz w9, Leb_state
+        cbz w9, Leb_ready
+        cmp w9, #0
+        bgt Leb_state
+        mov w0, w9
+        b Leb_ret
+Leb_ready
         cbz x20, Leb_arg
         cbz x21, Leb_arg
         MOV64 x10, 4096
@@ -480,6 +514,8 @@ Leb_no_deflate
         mov w0, #0
         b Leb_ret
 Leb_def_err
+        mov w9, #-13
+        STR32 w9, x19, W_STATE
         mov w0, #-13
         b Leb_ret
 Leb_state
@@ -530,7 +566,12 @@ asmzip_entry_write
         mov x21, x2
         LDR32 w9, x19, W_STATE
         cmp w9, #1
-        bne Lew_state
+        beq Lew_ready
+        cmp w9, #0
+        bge Lew_state
+        mov w0, w9
+        b Lew_ret
+Lew_ready
         cbz x21, Lew_ok
         cbz x20, Lew_arg
         LDR8 w9, x19, W_IS_DIR
@@ -613,6 +654,8 @@ Lew_comp_ok
         cbnz w0, Lew_ret
         b Lew_dloop
 Lew_def_err
+        mov w9, #-13
+        STR32 w9, x19, W_STATE
         mov w0, #-13
         b Lew_ret
 Lew_dloop_done
@@ -641,6 +684,8 @@ Lew_arg
         mov w0, #-1
         b Lew_ret
 Lew_limit
+        mov w9, #-7
+        STR32 w9, x19, W_STATE
         mov w0, #-7
 Lew_ret
         ldp x25, x26, [sp, #64]
@@ -673,7 +718,12 @@ asmzip_entry_end
         mov x19, x0
         LDR32 w9, x19, W_STATE
         cmp w9, #1
-        bne Lee_state
+        beq Lee_ready
+        cmp w9, #0
+        bge Lee_state
+        mov w0, w9
+        b Lee_ret
+Lee_ready
         LDR32 w9, x19, W_METHOD
         cmp w9, #8
         bne Lee_after_deflate
@@ -719,6 +769,8 @@ Lee_fno_out
         beq Lee_deferr
         b Lee_floop
 Lee_deferr
+        mov w9, #-13
+        STR32 w9, x19, W_STATE
         mov w0, #-13
         b Lee_ret
 Lee_after_deflate
@@ -832,6 +884,8 @@ Lee_state
         mov w0, #-12
         b Lee_ret
 Lee_limit
+        mov w9, #-7
+        STR32 w9, x19, W_STATE
         mov w0, #-7
 Lee_ret
         ldp x25, x26, [sp, #64]
@@ -863,7 +917,12 @@ asmzip_writer_done
         stp x27, x28, [sp, #80]
         mov x19, x0
         LDR32 w9, x19, W_STATE
-        cbnz w9, Lwd_state
+        cbz w9, Lwd_ready
+        cmp w9, #0
+        bgt Lwd_state
+        mov w0, w9
+        b Lwd_ret
+Lwd_ready
 ;   # NEVER: reject before writing the central directory
         LDR32 w9, x19, W_ZIP64_MODE
         cmp w9, #2
@@ -871,7 +930,7 @@ asmzip_writer_done
         LDR64 x9, x19, W_ENTRY_COUNT
         MOV64 x10, 65535
         cmp x9, x10
-        bhi Lwd_limit
+        bhs Lwd_limit
         LDR64 x9, x19, W_OUT_POS
         MOV64 x10, 0xFFFFFFFF
         cmp x9, x10
@@ -940,6 +999,8 @@ Lwd_cd_z64
         mov w9, #28
         b Lwd_cd_sizes_done
 Lwd_cd_offset_bad
+        mov w9, #-7
+        STR32 w9, x19, W_STATE
         mov w0, #-7
         b Lwd_ret
 Lwd_cd_sizes_done
@@ -991,7 +1052,7 @@ Lwd_cd_done
         LDR64 x20, x19, W_ENTRY_COUNT
         MOV64 x10, 65535
         cmp x20, x10
-        bhi Lwd_use_z64
+        bhs Lwd_use_z64
         LDR64 x21, x19, W_CD_OFFSET
         MOV64 x10, 0xFFFFFFFF
         cmp x21, x10
@@ -1085,6 +1146,8 @@ Lwd_state
         mov w0, #-12
         b Lwd_ret
 Lwd_limit
+        mov w9, #-7
+        STR32 w9, x19, W_STATE
         mov w0, #-7
 Lwd_ret
         ldp x27, x28, [sp, #80]
