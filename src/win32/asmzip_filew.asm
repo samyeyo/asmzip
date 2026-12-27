@@ -25,6 +25,7 @@
         EXTERN _asmzip_entry_begin:PROC
         EXTERN _asmzip_entry_write:PROC
         EXTERN _asmzip_entry_end:PROC
+        EXTERN _asmzip_writer_fail:PROC
 
 IO_CTX EQU 0
 IO_READ_AT EQU 4
@@ -418,9 +419,10 @@ Lfw_io_fail_entry:
 Lfw_err_entry:
     mov dword ptr [ebp - 16 - FW_STATUS], eax
 Lfw_err_entry_saved:
+    push dword ptr [ebp - 16 - FW_STATUS]
     push esi
-    call _asmzip_entry_end
-    add esp, 4
+    call _asmzip_writer_fail
+    add esp, 8
     mov eax, dword ptr [ebp - 16 - FW_STATUS]
     jmp Lfw_err
 Lfw_notreg:

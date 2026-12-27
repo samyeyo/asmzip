@@ -241,9 +241,10 @@ DEF asmzip_entry_fwrite
 .Lfw_err_entry:
     mov dword ptr [ebp - 16 - FW_STATUS], eax
 .Lfw_err_entry_saved:
+    push dword ptr [ebp - 16 - FW_STATUS]
     push esi
-    XCALL asmzip_entry_end
-    add esp, 4
+    XCALL asmzip_writer_fail
+    add esp, 8
     mov eax, dword ptr [ebp - 16 - FW_STATUS]
     jmp .Lfw_err
 .Lfw_notreg:

@@ -18,6 +18,7 @@
         IMPORT asmzip_entry_begin
         IMPORT asmzip_entry_write
         IMPORT asmzip_entry_end
+        IMPORT asmzip_writer_fail
 
         AREA |.text|, CODE, READONLY, ALIGN=2
 
@@ -253,7 +254,8 @@ Lfw_err_entry
         str w0, [sp, #FW_STATUS]
 Lfw_err_entry_saved
         mov x0, x19
-        bl asmzip_entry_end
+        ldr w1, [sp, #FW_STATUS]
+        bl asmzip_writer_fail
         ldr w0, [sp, #FW_STATUS]
         b Lfw_err
 Lfw_notreg

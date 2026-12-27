@@ -279,7 +279,8 @@ SYM(asmzip_entry_fwrite):
     mov w25, w0
 .Lfw_err_entry_saved:
     mov x0, x19
-    bl SYM(asmzip_entry_end)
+    mov w1, w25
+    bl SYM(asmzip_writer_fail)
     mov w0, w25
     b .Lfw_err
 .Lfw_notreg:

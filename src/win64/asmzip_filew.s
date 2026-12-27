@@ -261,7 +261,8 @@ asmzip_entry_fwrite:
     mov dword ptr [rsp + F_STATUS], eax
 .Lfw_err_entry_saved:
     mov rcx, rbx
-    call asmzip_entry_end
+    mov edx, dword ptr [rsp + F_STATUS]
+    call asmzip_writer_fail
     mov eax, dword ptr [rsp + F_STATUS]
     jmp .Lfw_err
 .Lfw_notreg_nofd:

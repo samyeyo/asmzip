@@ -243,7 +243,8 @@ asmzip_entry_fwrite:
     mov r15d, eax
 .Lfw_err_entry_saved:
     mov rdi, rbx
-    call asmzip_entry_end
+    mov esi, r15d
+    call asmzip_writer_fail
     mov eax, r15d
     jmp .Lfw_err
 .Lfw_notreg:

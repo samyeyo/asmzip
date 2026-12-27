@@ -23,6 +23,7 @@
         EXTERN asmzip_entry_begin:PROC
         EXTERN asmzip_entry_write:PROC
         EXTERN asmzip_entry_end:PROC
+        EXTERN asmzip_writer_fail:PROC
 
         ; asmzip
         ; Copyright (c) 2027 Tine Samir
@@ -285,7 +286,8 @@ Lfw_err_entry:
     mov dword ptr [rsp + F_STATUS], eax
 Lfw_err_entry_saved:
     mov rcx, rbx
-    call asmzip_entry_end
+    mov edx, dword ptr [rsp + F_STATUS]
+    call asmzip_writer_fail
     mov eax, dword ptr [rsp + F_STATUS]
     jmp Lfw_err
 Lfw_notreg_nofd:
